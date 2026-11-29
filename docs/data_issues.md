@@ -1,11 +1,11 @@
 # Data issues
 
 Every data-quality problem found, its impact, and how it is handled.
-Found during profiling ([notebook](../notebooks/01_profiling.ipynb)) and while building the weather tables (`scripts/geocode_cities.py`, `scripts/load_weather.py`); column meanings are in the [data dictionary](data_dictionary.md).
+Found during profiling ([notebook](../notebooks/01_profiling.ipynb)), while building the weather tables (`scripts/geocode_cities.py`, `scripts/load_weather.py`) and during the exploratory analysis ([notebook](../notebooks/02_eda.ipynb)); column meanings are in the [data dictionary](data_dictionary.md).
 
 **Status:** Decided (handling agreed); Proposed (to be confirmed); Open (decision pending); Noted (no action needed)
 
-When a decided issue is implemented, the **Handled in** column names the dbt model, test or script that deals with it.
+When a decided issue is implemented, the **Handled in** column names the dbt model, test, script or analysis that deals with it. "Feature table" means the step that builds the model's input table, before the forecasting model is trained.
 
 ---
 
@@ -25,7 +25,7 @@ When a decided issue is implemented, the **Handled in** column names the dbt mod
 |---|---|---|---|---|---|---|
 | DI-06 | No rows on weekends | Mon–Fri only, 243–244 rows each | No price for Saturdays and Sundays | Fill with the last known price | Decided | `fct_oil_daily` (last known price) |
 | DI-07 | Null prices on US market holidays | 43 nulls: 42 on NYSE holidays, 1 unexplained (2017-07-03) | Gaps on those dates | Fill with the last known price | Decided | `fct_oil_daily` (last known price) |
-| DI-08 | Extends past the sales data | Runs to 2017-08-31; sales end 2017-08-15 | Those 16 days are unused. Risk of leakage if future prices are used as features | Features use only prices from before the forecast date | Decided | |
+| DI-08 | Extends past the sales data | Runs to 2017-08-31; sales end 2017-08-15 | Those 16 days are unused. Risk of leakage if future prices are used as features | Oil is left out of the model: monthly changes in oil price and in sales per item are not linked (correlation 0.04, EDA 4.2). If oil is ever added, features use only prices from before the forecast date | Decided | `notebooks/02_eda.ipynb` (4.2: oil left out) |
 
 ## transactions.csv
 
@@ -38,14 +38,17 @@ When a decided issue is implemented, the **Handled in** column names the dbt mod
 
 | ID | Issue | Evidence | Impact | Handling | Status | Handled in |
 |---|---|---|---|---|---|---|
-| DI-11 | Zero-sales days have no row | Official; only 34% of the 367M possible store × item × day rows exist | A missing row can mean zero sales, a store not open yet, or an item not on sale yet | Fill with 0 only inside each store-item's active period | Open (forecasting stage) | |
-| DI-12 | Stores opened during the period | 8 stores opened after 2013; store 52 on 2017-04-20 (118 days of history) | Rows before opening aren't zero sales; store 52 has little history | No zero-filling before a store's first day; expect weaker forecasts for store 52 | Decided | |
-| DI-13 | Promotions not recorded before 2014-04-01 | `onpromotion` empty for 100% of rows before that date and none after (21.66M rows, 17.3%) | Empty means unknown, not "no promotion" | Start the training window on 2014-04-01 (still 3.4 years and three Christmases) | Proposed | |
-| DI-14 | Negative sales (returns) | 7,795 rows | Demand can't be negative | Count negatives as 0 for the forecast | Proposed | |
-| DI-15 | Extreme values | Max 89,440 (store 39, MEATS item 1976284, sold on only 25 days); min −15,372 (store 18, BEVERAGES item 1166474, 3 days after a 9,025 spike; item normally ~10 a day) | Distorts training | Cap or flag | Open (forecasting stage) | |
-| DI-16 | Fractional sales mean kilograms | 8.19M rows (6.5%), all in weighed families (PRODUCE, MEATS, POULTRY, …) | One overall error figure mixes kilograms with pieces | Report accuracy per family as well as overall | Decided | |
+| DI-11 | Zero-sales days have no row | Official; only 34% of the 367M possible store × item × day rows exist | A missing row can mean zero sales, a store not open yet, or an item not on sale yet | Fill with 0 only inside each store-item's active period, and only on days the store sold something. EDA 1.1: 155,317,677 rows after zero-fill, and 33.1% of active days have no sales | Decided | Feature table (planned) |
+| DI-12 | Stores opened during the period | 8 stores opened after 2013; store 52 on 2017-04-20 (118 days of history) | Rows before opening aren't zero sales; store 52 has little history | No zero-filling before a store's first day; expect weaker forecasts for store 52 | Decided | Feature table (planned), with DI-11 |
+| DI-13 | Promotions not recorded before 2014-04-01 | `onpromotion` empty for 100% of rows before that date and none after (21.66M rows, 17.3%) | Empty means unknown, not "no promotion" | Start the training window on 2014-04-01 or later (still 3.4 years and three Christmases). EDA 5.1 confirms the first day with promotion data is 2014-04-01. A second window from 2015-07-01 is also tested (DI-26) | Decided | Train/test split (planned) |
+| DI-14 | Negative sales (returns) | 7,795 rows | Demand can't be negative | Count negatives as 0 for the forecast | Proposed | Feature table (planned) |
+| DI-15 | Extreme values | Max 89,440 (store 39, MEATS item 1976284, sold on only 25 days); min −15,372 (store 18, BEVERAGES item 1166474, 3 days after a 9,025 spike; item normally ~10 a day) | Distorts training | Cap or flag. EDA 1.4: 99.9% of sale days sell 214 units or fewer, so days above 214 units are checked first | Open (feature table) | |
+| DI-16 | Fractional sales mean kilograms | 8.19M rows (6.5%), all in weighed families (PRODUCE, MEATS, POULTRY, …) | One overall error figure mixes kilograms with pieces | Report accuracy per family as well as overall | Decided | Evaluation (planned) |
 | DI-17 | Christmas missing every year | No rows on 2013–2016-12-25 | Stores closed | Expected | Noted | |
 | DI-25 | `unit_sales` is a 4-byte float | Stored as `real` in PostgreSQL and `FLOAT` on Databricks: about 7 significant digits. Total sales are 1,073,610,268.79 units; at that size a 4-byte float can only store steps of 64 | Sums of `unit_sales` lose small amounts, and the PostgreSQL sum of a `real` column is itself a `real` | Cast to an exact decimal (`dbt.type_numeric()`: numeric(28,6) on PostgreSQL, decimal(28,6) on Databricks) before summing | Decided | `fct_sales_daily_store_family` (reconciliation test `assert_sales_daily_store_family_reconciles`) |
+| DI-26 | The number of items selling changes in steps before mid-2015 | Items selling per day grew from 44,842 (2013) to 104,882 (2017), with ups and downs in 2014, a drop in early 2015 and a jump in mid-2015. Sales per item stays between 8.1 and 9.2 in every year (EDA 2.1) | Total sales look like growth when they are not. If items were missing from the data for some weeks, zero-fill would add false zeros there | Compare periods with sales per item, never totals. Test two training windows, from 2014-04-01 and from 2015-07-01 | Open (modelling stage) | `notebooks/02_eda.ipynb` (sales per item from 2.2 on) |
+| DI-27 | Promotion data starts slowly | The share of items selling that are on promotion starts near 0 in April 2014 and grows over the first months; 2.6% in 2014 (April to December), 3.8% in 2015, 9.9% in 2016, 11.6% in 2017 (EDA 5.1) | Promotions may be under-recorded in the first months, so the model could learn a weaker promotion effect there | The same window test as DI-26: the window from 2015-07-01 skips this period | Open (modelling stage) | |
+| DI-28 | 7 families have no sales in spring 2015 | Baby care, celebration, home care, ladieswear, pet supplies, players and electronics, and school and office supplies have no sales from 2015-03-21 to 2015-05-01 (EDA 6.2) | They can't be compared with 2015, and they may have started selling later than other families | Zero-fill only inside each series' active period (DI-11), so no false zeros are added. Check each family's first sale date at the feature table step | Open (feature table) | |
 
 ## stores.csv and items.csv
 
@@ -64,6 +67,6 @@ When a decided issue is implemented, the **Handled in** column names the dbt mod
 
 | ID | Issue | Evidence | Impact | Handling | Status | Handled in |
 |---|---|---|---|---|---|---|
-| DI-22 | Precipitation totals look too high in some cities | Quito 2,778 mm a year, against about 1,100 mm in a station-based climate summary (other model-based sites give about 2,900–3,000, so it is a weather-model bias, not a loading error). Babahoyo 6,688, Quevedo 6,336 and Guaranda 4,376 also look high (not verified) | Absolute rain amounts are not trustworthy, especially in the Andes; day-to-day changes within a city still carry information | Use relative rain features (rain day yes/no, rain compared with the city's normal) rather than raw millimetres; never quote the amounts as real | Proposed (forecasting stage) | |
+| DI-22 | Precipitation totals look too high in some cities | Quito 2,778 mm a year, against about 1,100 mm in a station-based climate summary (other model-based sites give about 2,900–3,000, so it is a weather-model bias, not a loading error). Babahoyo 6,688, Quevedo 6,336 and Guaranda 4,376 also look high (not verified) | Absolute rain amounts are not trustworthy, especially in the Andes; day-to-day changes within a city still carry information | Compare each city's rain only with its own days, never raw millimetres between cities. EDA 7.1 to 7.3: rain and temperature change sales per item by less than 1% overall, and drinks and frozen foods by 1% to 3%, so weather is left out of the model | Decided | `notebooks/02_eda.ipynb` (7.1 to 7.3: weather left out) |
 | DI-23 | Weather is a grid-square value, not a station reading | ERA5 squares are about 25 km; Quito's request snapped to −0.25, −78.5. Salinas and La Libertad have identical precipitation | Nearby towns can share identical rain values; local differences inside a square are lost | Expected for reanalysis data; document it | Noted | |
 | DI-24 | The default source mixes datasets, and ERA5-Land has no precipitation in the API | Quito test: `era5_land` had 1,688 of 1,688 precipitation values missing; `era5` complete; the default (`best_match`) took temperature from ERA5-Land and rain from ERA5 | A source switch inside the series could look like a weather change to the model | Pin one source, ERA5, for every variable and every year | Decided | `scripts/load_weather.py` (`models=era5`) |

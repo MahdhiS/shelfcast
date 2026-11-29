@@ -4,21 +4,31 @@
 
 Shelfcast predicts how many units of each product each store will sell over the next 14 days, recommends order quantities, explains unusual demand, and tracks forecast accuracy over time.
 
-> **Status:** in progress. Data engineering done: a tested dbt warehouse (18 models, 49 data tests). Next: exploratory analysis, then forecasting. Results will appear here as they are produced.
+> **Status:** in progress. Data engineering and exploratory analysis done. Next: forecasting. Results will appear here as they are produced.
 
 **Data engineering highlights**
 
 - **ELT pipeline:** 125,497,040 sales rows loaded into PostgreSQL with `COPY`. Every row count is checked against the profiling results.
 - **Tested dbt warehouse:** 18 models in staging, intermediate and marts layers, with 49 data tests (keys, relationships, custom checks and a reconciliation test).
-- **Data quality, documented:** 24 data issues found, each with its evidence, impact and handling in [data_issues.md](docs/data_issues.md).
+- **Data quality, documented:** 28 data issues found, each with its evidence, impact and handling in [data_issues.md](docs/data_issues.md).
 - **Second data source from APIs:** 22 store cities geocoded and daily weather loaded, with checks. One geocoding error passed every automatic check and was caught by a manual review.
 - **Two platforms:** the raw data is also loaded into Databricks straight from Kaggle ([notebook](databricks/01_load_raw_favorita.ipynb)). The same dbt project connects to PostgreSQL and Databricks, and the source tests pass on both.
+
+**Exploratory analysis highlights** ([notebook](notebooks/02_eda.ipynb))
+
+Each question starts with a hypothesis and ends with a decision for the forecasting model.
+
+- **Growth came from more products, not more sales per product:** total daily sales grew 2.2 times from 2013 to 2017, but each item sold between 8.1 and 9.2 units a day in every year.
+- **The calendar matters most:** Sundays sell 20% to 28% more than an average day, December 11% to 19% more than an average month, and the first day of each month 15% more than normal.
+- **Promotions:** the median product in a store sells 30% more on promotion days.
+- **The 2016 earthquake:** sales per item rose 42% more than in the same week of 2015, for one week (difference-in-differences).
+- **Tested and left out:** oil prices, local holidays and weather change sales by little or nothing. Drinks and frozen foods move 1% to 3% with temperature, too little to need weather forecasts.
 
 ---
 
 ## Why
 
-Supermarkets lose money in both directions: too little stock means empty shelves and lost sales, too much means waste, especially for perishable food. Shelfcast turns daily sales history, holidays, promotions, oil prices and weather into forecasts a store can order from.
+Supermarkets lose money in both directions: too little stock means empty shelves and lost sales, too much means waste, especially for perishable food. Shelfcast turns daily sales history, the calendar, holidays and promotions into forecasts a store can order from. Oil prices and weather were tested and left out, because they barely change sales ([analysis](notebooks/02_eda.ipynb)).
 
 ## Data
 
@@ -102,10 +112,11 @@ Every table has a primary-key test, and every fact key is tested against its dim
 - [x] City coordinates and historical weather for 22 cities
 - [x] dbt warehouse: staging, intermediate and marts with 49 data tests and docs (also connected to Databricks)
 - [x] Raw data loaded into Databricks straight from Kaggle, row counts checked against PostgreSQL ([notebook](databricks/01_load_raw_favorita.ipynb))
-- [ ] Exploratory analysis
+- [x] Exploratory analysis: 7 chapters, each ending in a decision for the model ([notebook](notebooks/02_eda.ipynb))
 - [ ] Baseline and LightGBM forecast, tracked in MLflow
 - [ ] Product clustering, spike classifier with SHAP, order quantities
 - [ ] FastAPI service and monitoring dashboard
+- [ ] Power BI report for managers: sales overview, then forecast accuracy
 - [ ] Full dbt warehouse on Databricks, Docker, CI, live demo
 
 ## Repo layout
@@ -119,7 +130,8 @@ shelfcast/
 │   ├── data_dictionary.md   # what every column means, and where that comes from
 │   └── data_issues.md       # data-quality problems and how each is handled
 ├── notebooks/
-│   └── 01_profiling.ipynb   # first look at every raw file
+│   ├── 01_profiling.ipynb   # first look at every raw file
+│   └── 02_eda.ipynb         # exploratory analysis: what drives sales, and the decisions for the model
 ├── scripts/             # load the raw data and build the weather tables
 ├── shelfcast_dbt/       # dbt project
 │   ├── models/staging/      # one view per raw table + sources.yml (source tests)
@@ -168,6 +180,7 @@ shelfcast/
 
 - [Data dictionary](docs/data_dictionary.md): every column, labelled Official (Kaggle), Observed (our checks) or Unknown
 - [Data issues](docs/data_issues.md): every data problem found and how it is handled
+- [Exploratory analysis](notebooks/02_eda.ipynb): findings and decisions, with a summary at the top and a decisions table at the end
 
 ## Author
 
