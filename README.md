@@ -4,7 +4,7 @@
 
 Shelfcast predicts how many units of each product each store will sell over the next 14 days, recommends order quantities, explains unusual demand, and tracks forecast accuracy over time.
 
-> **Status:** in progress. Data engineering and exploratory analysis done. Next: forecasting. Results will appear here as they are produced.
+> **Status:** in progress. Data engineering, exploratory analysis and the Power BI sales report done. Next: forecasting. Results will appear here as they are produced.
 
 **Data engineering highlights**
 
@@ -23,6 +23,10 @@ Each question starts with a hypothesis and ends with a decision for the forecast
 - **Promotions:** the median product in a store sells 30% more on promotion days.
 - **The 2016 earthquake:** sales per item rose 42% more than in the same week of 2015, for one week (difference-in-differences).
 - **Tested and left out:** oil prices, local holidays and weather change sales by little or nothing. Drinks and frozen foods move 1% to 3% with temperature, too little to need weather forecasts.
+
+**Business report highlights** ([details](#business-report-power-bi))
+
+- **Power BI report for managers:** 3 pages on the dbt marts, with DAX measures checked against the warehouse and row-level security by city.
 
 ---
 
@@ -51,6 +55,7 @@ flowchart TD
     D --> E[Models: K-means clusters, LightGBM forecast, spike classifier + SHAP]
     E --> F[MLflow experiment tracking]
     F --> G[FastAPI service + dashboard]
+    D --> P[Power BI report for managers]
     D -.-> H[Databricks version: Delta Lake, MLflow, Jobs]
 ```
 
@@ -61,6 +66,7 @@ flowchart TD
 | Modelling | scikit-learn (K-means), LightGBM, SHAP |
 | Tracking | MLflow |
 | Serving | FastAPI, Jinja2, Chart.js |
+| Reporting | Power BI Desktop (Import mode, DAX, row-level security) |
 | Production | Docker, GitHub Actions, Databricks (Delta Lake, Jobs) |
 
 ## Warehouse
@@ -100,6 +106,12 @@ dim_store ────────── fct_sales ─────────�
 
 Every table has a primary-key test, and every fact key is tested against its dimension. Holiday rows are squashed to one per date and place before any join, so joins can't duplicate sales. The marts record what happened (returns, gaps, outliers included); forecast-specific cleaning happens later in a features layer. Column details are in the [data dictionary](docs/data_dictionary.md#warehouse-dbt-marts).
 
+## Business report (Power BI)
+
+A Power BI report for managers, built on the dbt marts: 3 pages, DAX measures checked against the warehouse, and row-level security by city. Screenshots of every page are in [powerbi/](powerbi/README.md).
+
+![Sales overview page](docs/images/powerbi_sales_overview.png)
+
 ## Results
 
 *Coming next:* forecast accuracy (WAPE and MAE) against a seasonal-naive baseline, per-family accuracy, spike-classifier precision and recall, and a link to the live demo.
@@ -116,7 +128,8 @@ Every table has a primary-key test, and every fact key is tested against its dim
 - [ ] Baseline and LightGBM forecast, tracked in MLflow
 - [ ] Product clustering, spike classifier with SHAP, order quantities
 - [ ] FastAPI service and monitoring dashboard
-- [ ] Power BI report for managers: sales overview, then forecast accuracy
+- [x] Power BI report for managers: sales overview, stores and store detail, with row-level security
+- [ ] Power BI forecast accuracy page
 - [ ] Full dbt warehouse on Databricks, Docker, CI, live demo
 
 ## Repo layout
@@ -128,10 +141,16 @@ shelfcast/
 │   └── 01_load_raw_favorita.ipynb   # Kaggle files into Databricks tables
 ├── docs/
 │   ├── data_dictionary.md   # what every column means, and where that comes from
-│   └── data_issues.md       # data-quality problems and how each is handled
+│   ├── data_issues.md       # data-quality problems and how each is handled
+│   └── images/              # report screenshots
 ├── notebooks/
 │   ├── 01_profiling.ipynb   # first look at every raw file
 │   └── 02_eda.ipynb         # exploratory analysis: what drives sales, and the decisions for the model
+├── powerbi/
+│   ├── README.md                     # screenshots of every page
+│   ├── shelfcast_sales_report.pbix   # Power BI report (open with Power BI Desktop)
+│   ├── shelfcast_theme.json          # report theme: colours, fonts, card style
+│   └── shelfcast_background.png      # page background (header band, slicer panel)
 ├── scripts/             # load the raw data and build the weather tables
 ├── shelfcast_dbt/       # dbt project
 │   ├── models/staging/      # one view per raw table + sources.yml (source tests)
@@ -175,12 +194,14 @@ shelfcast/
    After the first build, `dbt build --exclude fct_sales` rebuilds everything except the 125M-row table.
    For the Databricks version, fill in the `DATABRICKS_*` values in `.env` and add `--target databricks`.
 6. **Databricks (optional).** Import `databricks/01_load_raw_favorita.ipynb` into a Databricks workspace and run it. It needs your own Kaggle API token: paste it only while the cell runs, and never commit it.
+7. **Power BI report (optional, Windows).** Open `powerbi/shelfcast_sales_report.pbix` in Power BI Desktop. The saved data opens straight away. To refresh from your own database, go to Transform data, Edit parameters, set `Server` and `Database`, then Refresh and enter your PostgreSQL login. No password is stored in the file.
 
 ## Documentation
 
 - [Data dictionary](docs/data_dictionary.md): every column, labelled Official (Kaggle), Observed (our checks) or Unknown
 - [Data issues](docs/data_issues.md): every data problem found and how it is handled
 - [Exploratory analysis](notebooks/02_eda.ipynb): findings and decisions, with a summary at the top and a decisions table at the end
+- [Business report](#business-report-power-bi): the Power BI pages, screenshots and design choices
 
 ## Author
 
