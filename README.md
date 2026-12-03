@@ -148,9 +148,7 @@ shelfcast/
 │   └── 02_eda.ipynb         # exploratory analysis: what drives sales, and the decisions for the model
 ├── powerbi/
 │   ├── README.md                     # screenshots of every page
-│   ├── shelfcast_sales_report.pbix   # Power BI report (open with Power BI Desktop)
-│   ├── shelfcast_theme.json          # report theme: colours, fonts, card style
-│   └── shelfcast_background.png      # page background (header band, slicer panel)
+│   └── shelfcast_sales_report.pbix   # Power BI report (open with Power BI Desktop)
 ├── scripts/             # load the raw data and build the weather tables
 ├── shelfcast_dbt/       # dbt project
 │   ├── models/staging/      # one view per raw table + sources.yml (source tests)
