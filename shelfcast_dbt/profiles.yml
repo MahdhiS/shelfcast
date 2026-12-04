@@ -13,7 +13,7 @@ shelfcast_dbt:
 
     databricks:
       type: databricks
-      catalog: workspace
+      catalog: shelfcast
       schema: analytics
       host: "{{ env_var('DATABRICKS_HOST') }}"
       http_path: "{{ env_var('DATABRICKS_HTTP_PATH') }}"
