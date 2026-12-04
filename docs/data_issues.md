@@ -38,10 +38,10 @@ When a decided issue is implemented, the **Handled in** column names the dbt mod
 
 | ID | Issue | Evidence | Impact | Handling | Status | Handled in |
 |---|---|---|---|---|---|---|
-| DI-11 | Zero-sales days have no row | Official; only 34% of the 367M possible store × item × day rows exist | A missing row can mean zero sales, a store not open yet, or an item not on sale yet | Fill with 0 only inside each store-item's active period, and only on days the store sold something. EDA 1.1: 155,317,677 rows after zero-fill, and 33.1% of active days have no sales | Decided | Feature table (planned) |
-| DI-12 | Stores opened during the period | 8 stores opened after 2013; store 52 on 2017-04-20 (118 days of history) | Rows before opening aren't zero sales; store 52 has little history | No zero-filling before a store's first day; expect weaker forecasts for store 52 | Decided | Feature table (planned), with DI-11 |
+| DI-11 | Zero-sales days have no row | Official; only 34% of the 367M possible store × item × day rows exist | A missing row can mean zero sales, a store not open yet, or an item not on sale yet | Fill with 0 only inside each store-item's active period, and only on days the store sold something. EDA 1.1: 155,317,677 rows after zero-fill, and 33.1% of active days have no sales. EDA 1.5: most long breaks with no sale end with a sale, so forecasts and scores cover every series from its first sale | Decided | `notebooks/03_baselines.ipynb` (answer key for scoring); feature table (planned) |
+| DI-12 | Stores opened during the period | 8 stores opened after 2013; store 52 on 2017-04-20 (118 days of history) | Rows before opening aren't zero sales; store 52 has little history | No zero-filling before a store's first day; expect weaker forecasts for store 52 | Decided | `notebooks/03_baselines.ipynb` (a store-day is scored only if the store sold something that day); feature table (planned), with DI-11 |
 | DI-13 | Promotions not recorded before 2014-04-01 | `onpromotion` empty for 100% of rows before that date and none after (21.66M rows, 17.3%) | Empty means unknown, not "no promotion" | Start the training window on 2014-04-01 or later (still 3.4 years and three Christmases). EDA 5.1 confirms the first day with promotion data is 2014-04-01. A second window from 2015-07-01 is also tested (DI-26) | Decided | Train/test split (planned) |
-| DI-14 | Negative sales (returns) | 7,795 rows | Demand can't be negative | Count negatives as 0 for the forecast | Proposed | Feature table (planned) |
+| DI-14 | Negative sales (returns) | 7,795 rows | Demand can't be negative | Count negatives as 0, in the history used for forecasts and in the sales used for scoring | Decided | `notebooks/03_baselines.ipynb` (`greatest(unit_sales, 0)`); feature table (planned) |
 | DI-15 | Extreme values | Max 89,440 (store 39, MEATS item 1976284, sold on only 25 days); min −15,372 (store 18, BEVERAGES item 1166474, 3 days after a 9,025 spike; item normally ~10 a day) | Distorts training | Cap or flag. EDA 1.4: 99.9% of sale days sell 214 units or fewer, so days above 214 units are checked first | Open (feature table) | |
 | DI-16 | Fractional sales mean kilograms | 8.19M rows (6.5%), all in weighed families (PRODUCE, MEATS, POULTRY, …) | One overall error figure mixes kilograms with pieces | Report accuracy per family as well as overall | Decided | Evaluation (planned) |
 | DI-17 | Christmas missing every year | No rows on 2013–2016-12-25 | Stores closed | Expected | Noted | |
@@ -56,7 +56,7 @@ When a decided issue is implemented, the **Handled in** column names the dbt mod
 |---|---|---|---|---|---|---|
 | DI-18 | Undocumented codes | Store `type` (A–E) and `cluster` (1–17) have no official meaning; item `class` is a code with no name | Can't be interpreted | Use as plain labels | Noted | |
 | DI-19 | Family name contains commas | `LIQUOR,WINE,BEER` | Awkward in SQL and file exports | Clean family names into a tidy format in staging | Decided | `stg_items` |
-| DI-20 | Catalogue items never sold | 64 of 4,100 items have no sales | Nothing to forecast for them | Exclude from the forecasting list | Noted | |
+| DI-20 | Catalogue items never sold | 64 of 4,100 items have no sales | Nothing to forecast for them | Exclude from the forecasting list | Decided | `notebooks/03_baselines.ipynb` (only series with a first sale are forecast, so these never enter) |
 ## city_coordinates (geocoding, built by us)
 
 | ID | Issue | Evidence | Impact | Handling | Status | Handled in |
