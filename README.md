@@ -4,7 +4,7 @@
 
 Shelfcast predicts how many units of each product each store will sell over the next 14 days, recommends order quantities, explains unusual demand, and tracks forecast accuracy over time.
 
-> **Status:** in progress. Data engineering, exploratory analysis and the Power BI sales report done. Next: forecasting. Results will appear here as they are produced.
+> **Status:** in progress. Data engineering, exploratory analysis, the Power BI sales report, the baselines and the feature table are done. Next: the forecasting models. Results will appear here as they are produced.
 
 **Data engineering highlights**
 
@@ -12,7 +12,8 @@ Shelfcast predicts how many units of each product each store will sell over the 
 - **Tested dbt warehouse:** 18 models in staging, intermediate and marts layers, with 49 data tests (keys, relationships, custom checks and a reconciliation test).
 - **Data quality, documented:** 28 data issues found, each with its evidence, impact and handling in [data_issues.md](docs/data_issues.md).
 - **Second data source from APIs:** 22 store cities geocoded and daily weather loaded, with checks. One geocoding error passed every automatic check and was caught by a manual review.
-- **Two platforms:** the raw data is also loaded into Databricks straight from Kaggle ([notebook](databricks/01_load_raw_favorita.ipynb)). The same dbt project connects to PostgreSQL and Databricks, and the source tests pass on both.
+- **Two platforms:** the raw data is also loaded into Databricks straight from Kaggle with PySpark ([notebook](databricks/01_load_raw.ipynb)). The same dbt project builds the whole warehouse there too: 18 models and 49 tests pass, with no model changes.
+- **Feature table with PySpark:** 160,737,414 rows (every series on every open day, with its earlier sales), built on Databricks after a PostgreSQL timing test estimated about 76 minutes. A second method checks the lags for leakage: 0 of 157,330,839 rows differ ([notebook](databricks/02_build_features.ipynb), [columns](docs/features.md)).
 
 **Exploratory analysis highlights** ([notebook](notebooks/02_eda.ipynb))
 
@@ -51,23 +52,27 @@ Weather data by [Open-Meteo.com](https://open-meteo.com/) ([CC BY 4.0](https://c
 flowchart TD
     A[Kaggle CSVs + Open-Meteo weather] --> B[Python ingest]
     B --> C[(PostgreSQL: raw)]
-    C --> D[dbt: staging → intermediate → marts → features + tests]
-    D --> E[Models: K-means clusters, LightGBM forecast, spike classifier + SHAP]
+    C --> D[dbt: staging → intermediate → marts + tests]
+    D --> P[Power BI report for managers]
+    D --> N[EDA and baselines notebooks]
+    A --> K[PySpark load on Databricks: shelfcast.raw]
+    K --> L[Same dbt project on Databricks: marts + tests]
+    L --> M[PySpark feature table: 160M rows]
+    M --> E[Models: K-means clusters, LightGBM forecast, spike classifier + SHAP]
     E --> F[MLflow experiment tracking]
     F --> G[FastAPI service + dashboard]
-    D --> P[Power BI report for managers]
-    D -.-> H[Databricks version: Delta Lake, MLflow, Jobs]
 ```
 
 | Layer | Tools |
 |---|---|
-| Ingestion | Python, pandas, psycopg2 (PostgreSQL `COPY`), requests (Open-Meteo APIs) |
-| Warehouse | PostgreSQL, dbt Core (with data tests and docs) |
+| Ingestion | Python, pandas, psycopg2 (PostgreSQL `COPY`), requests (Open-Meteo APIs), PySpark on Databricks |
+| Warehouse | PostgreSQL and Databricks (Delta tables), dbt Core (with data tests and docs) |
+| Feature engineering | PySpark on Databricks |
 | Modelling | scikit-learn (K-means), LightGBM, SHAP |
 | Tracking | MLflow |
 | Serving | FastAPI, Jinja2, Chart.js |
 | Reporting | Power BI Desktop (Import mode, DAX, row-level security) |
-| Production | Docker, GitHub Actions, Databricks (Delta Lake, Jobs) |
+| Production (planned) | Docker, GitHub Actions, Databricks Jobs |
 
 ## Warehouse
 
@@ -104,7 +109,7 @@ dim_store ────────── fct_sales ─────────�
 | `dim_item` | item | Family, class, perishable |
 | `dim_place_holidays` | date × place | Regional and local holidays |
 
-Every table has a primary-key test, and every fact key is tested against its dimension. Holiday rows are squashed to one per date and place before any join, so joins can't duplicate sales. The marts record what happened (returns, gaps, outliers included); forecast-specific cleaning happens later in a features layer. Column details are in the [data dictionary](docs/data_dictionary.md#warehouse-dbt-marts).
+Every table has a primary-key test, and every fact key is tested against its dimension. Holiday rows are squashed to one per date and place before any join, so joins can't duplicate sales. The marts record what happened (returns, gaps, outliers included); forecast-specific cleaning happens in the [feature table](#feature-table-on-databricks). Column details are in the [data dictionary](docs/data_dictionary.md#warehouse-dbt-marts).
 
 ## Business report (Power BI)
 
@@ -112,9 +117,40 @@ A Power BI report for managers, built on the dbt marts: 3 pages, DAX measures ch
 
 ![Sales overview page](docs/images/powerbi_sales_overview.png)
 
+## Feature table on Databricks
+
+The models need one row for every series (one item in one store) on every day the store was open, with the sales 14, 21, 28 and 364 days earlier. Built from the 125 million sales rows, that is 192,412,080 rows before the closed days and the days before 2014-04-01 are removed.
+
+**Why Databricks:** a timing test in PostgreSQL, on a 10% sample, estimated about 76 minutes for the full table, and more sort memory did not help. So this one step runs with PySpark on Databricks, which splits the work across many workers. The rest of the project (warehouse, analysis, baselines, Power BI) stays on PostgreSQL.
+
+**The Databricks pipeline** (catalog shelfcast):
+
+```
+1. databricks/01_load_raw.ipynb        raw files      -> shelfcast.raw.*         the raw tables; row counts match PostgreSQL
+2. dbt build --target databricks       shelfcast.raw  -> shelfcast.analytics_*   the same dbt project: 18 models, 49 tests
+3. databricks/02_build_features.ipynb  the marts      -> shelfcast.features.daily_sales_features
+```
+
+**The table:** 160,737,414 rows and 35 columns, from 2014-04-01 to 2017-08-15. Every input is known 14 days before its day, because the models forecast 14 days ahead. Every column, its basis and the columns left out on purpose are in [features.md](docs/features.md).
+
+- **Zero days added with care:** a day with no sale counts as 0 only when the store was open, and only from the series' first sale. 7 product families with a 4 to 5 month gap in 2015 start again after the gap ([DI-28](docs/data_issues.md)).
+- **Checked:** every sale landed on exactly one day (totals match to the last digit), the lags were checked by hand and by a second method (0 of 157,330,839 rows differ), and no join added rows.
+- **Very large days capped for training only:** 11,833 days (0.0074%) are lowered; the models are always scored against the real sales ([DI-15](docs/data_issues.md)).
+
+The table lives on Databricks, not in this repo. The three steps above rebuild it (see [Getting started](#getting-started)).
+
 ## Results
 
-*Coming next:* forecast accuracy (WAPE and MAE) against a seasonal-naive baseline, per-family accuracy, spike-classifier precision and recall, and a link to the live demo.
+**Baselines** ([notebook](notebooks/03_baselines.ipynb)): every model is scored on the same answer key, 11,823,235 rows over 4 validation folds and 1 test window. WAPE is the total error as a percent of total sales (lower is better); bias above 0 means forecasting too much.
+
+| Baseline | WAPE, average of 4 folds | WAPE, test window | Bias, December fold |
+|---|---|---|---|
+| Last week (same weekday) | 68.7% | 74.4% | -21.0% |
+| 4-week average (same weekday) | 61.2% | 62.2% | -21.2% |
+
+The 4-week average is the score every model must beat. Both baselines forecast December about a fifth too low.
+
+*Coming next:* Ridge and LightGBM forecast accuracy against these baselines, per-family accuracy, spike-classifier precision and recall, and a link to the live demo.
 
 ## Progress
 
@@ -123,29 +159,35 @@ A Power BI report for managers, built on the dbt marts: 3 pages, DAX measures ch
 - [x] Raw data loaded into PostgreSQL (125,497,040 sales rows, all counts checked against profiling)
 - [x] City coordinates and historical weather for 22 cities
 - [x] dbt warehouse: staging, intermediate and marts with 49 data tests and docs (also connected to Databricks)
-- [x] Raw data loaded into Databricks straight from Kaggle, row counts checked against PostgreSQL ([notebook](databricks/01_load_raw_favorita.ipynb))
+- [x] Raw data loaded into Databricks straight from Kaggle with PySpark, row counts checked against PostgreSQL ([notebook](databricks/01_load_raw.ipynb))
+- [x] The same dbt warehouse built and tested on Databricks (18 models, 49 tests)
 - [x] Exploratory analysis: 7 chapters, each ending in a decision for the model ([notebook](notebooks/02_eda.ipynb))
-- [ ] Baseline and LightGBM forecast, tracked in MLflow
+- [x] Baselines: answer key for every model, two baselines, WAPE, MAE and bias with unit tests ([notebook](notebooks/03_baselines.ipynb))
+- [x] Feature table on Databricks with PySpark, 160,737,414 rows, leakage-checked ([notebook](databricks/02_build_features.ipynb), [columns](docs/features.md))
+- [ ] Ridge and LightGBM forecast, tracked in MLflow
 - [ ] Product clustering, spike classifier with SHAP, order quantities
 - [ ] FastAPI service and monitoring dashboard
 - [x] Power BI report for managers: sales overview, stores and store detail, with row-level security
 - [ ] Power BI forecast accuracy page
-- [ ] Full dbt warehouse on Databricks, Docker, CI, live demo
+- [ ] Databricks Job, Docker, CI, live demo
 
 ## Repo layout
 
 ```
 shelfcast/
 ├── data/raw/            # Kaggle CSVs (not in git)
-├── databricks/          # notebooks that run on Databricks
-│   └── 01_load_raw_favorita.ipynb   # Kaggle files into Databricks tables
+├── databricks/          # notebooks that run on Databricks, in run order
+│   ├── 01_load_raw.ipynb        # raw files into Databricks tables
+│   └── 02_build_features.ipynb  # the feature table the models learn from
 ├── docs/
 │   ├── data_dictionary.md   # what every column means, and where that comes from
 │   ├── data_issues.md       # data-quality problems and how each is handled
+│   ├── features.md          # every column of the feature table, with its basis
 │   └── images/              # report screenshots
 ├── notebooks/
 │   ├── 01_profiling.ipynb   # first look at every raw file
-│   └── 02_eda.ipynb         # exploratory analysis: what drives sales, and the decisions for the model
+│   ├── 02_eda.ipynb         # exploratory analysis: what drives sales, and the decisions for the model
+│   └── 03_baselines.ipynb   # answer key and the two baselines every model must beat
 ├── powerbi/
 │   ├── README.md                     # screenshots of every page
 │   └── shelfcast_sales_report.pbix   # Power BI report (open with Power BI Desktop)
@@ -157,7 +199,8 @@ shelfcast/
 │   ├── tests/               # custom tests on the raw data
 │   └── profiles.yml         # connections (PostgreSQL and Databricks), secrets read from .env
 ├── sql/                 # checks run after each load (kept for reference; they now also run as dbt tests)
-├── src/shelfcast/       # reusable Python code (ingestion, later more)
+├── src/shelfcast/       # reusable Python code (metrics: WAPE, MAE, bias)
+├── tests/               # unit tests (uv run pytest)
 ├── pyproject.toml
 └── uv.lock
 ```
@@ -191,14 +234,26 @@ shelfcast/
    ```
    After the first build, `dbt build --exclude fct_sales` rebuilds everything except the 125M-row table.
    For the Databricks version, fill in the `DATABRICKS_*` values in `.env` and add `--target databricks`.
-6. **Databricks (optional).** Import `databricks/01_load_raw_favorita.ipynb` into a Databricks workspace and run it. It needs your own Kaggle API token: paste it only while the cell runs, and never commit it.
-7. **Power BI report (optional, Windows).** Open `powerbi/shelfcast_sales_report.pbix` in Power BI Desktop. The saved data opens straight away. To refresh from your own database, go to Transform data, Edit parameters, set `Server` and `Database`, then Refresh and enter your PostgreSQL login. No password is stored in the file.
+6. **Databricks (needed for the feature table).** In a Databricks workspace, in this order:
+   1. Store your Kaggle API token as a Databricks secret named kaggle_api_token in shelfcast.raw. The notebook reads it by name, so the token never appears in a notebook.
+   2. Export raw.city_coordinates and raw.weather_daily from PostgreSQL as CSV files with a header row (city_coordinates.csv, weather_daily.csv) and upload them to /Volumes/shelfcast/raw/landing/open_meteo.
+   3. Import and run databricks/01_load_raw.ipynb.
+   4. Build the warehouse on Databricks, from inside shelfcast_dbt/:
+      ```bash
+      uv run --env-file ../.env dbt build --target databricks
+      ```
+   5. Import and run databricks/02_build_features.ipynb.
+7. **Unit tests:** `uv run pytest` checks the scoring functions.
+8. **Power BI report (optional, Windows).** Open `powerbi/shelfcast_sales_report.pbix` in Power BI Desktop. The saved data opens straight away. To refresh from your own database, go to Transform data, Edit parameters, set `Server` and `Database`, then Refresh and enter your PostgreSQL login. No password is stored in the file.
 
 ## Documentation
 
 - [Data dictionary](docs/data_dictionary.md): every column, labelled Official (Kaggle), Observed (our checks) or Unknown
 - [Data issues](docs/data_issues.md): every data problem found and how it is handled
 - [Exploratory analysis](notebooks/02_eda.ipynb): findings and decisions, with a summary at the top and a decisions table at the end
+- [Baselines](notebooks/03_baselines.ipynb): the answer key, the split and the score to beat
+- [Feature table](docs/features.md): every column, why it is there, and what was left out
+- [Databricks notebooks](databricks/): the raw load and the feature table, each with a summary at the top
 - [Business report](#business-report-power-bi): the Power BI pages, screenshots and design choices
 
 ## Author
