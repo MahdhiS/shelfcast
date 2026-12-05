@@ -42,13 +42,41 @@ When a decided issue is implemented, the **Handled in** column names the dbt mod
 | DI-12 | Stores opened during the period | 8 stores opened after 2013; store 52 on 2017-04-20 (118 days of history) | Rows before opening aren't zero sales; store 52 has little history | No zero-filling before a store's first day; expect weaker forecasts for store 52 | Decided | `notebooks/03_baselines.ipynb` (a store-day is scored only if the store sold something that day); feature table (planned), with DI-11 |
 | DI-13 | Promotions not recorded before 2014-04-01 | `onpromotion` empty for 100% of rows before that date and none after (21.66M rows, 17.3%) | Empty means unknown, not "no promotion" | Start the training window on 2014-04-01 or later (still 3.4 years and three Christmases). EDA 5.1 confirms the first day with promotion data is 2014-04-01. A second window from 2015-07-01 is also tested (DI-26) | Decided | Train/test split (planned) |
 | DI-14 | Negative sales (returns) | 7,795 rows | Demand can't be negative | Count negatives as 0, in the history used for forecasts and in the sales used for scoring | Decided | `notebooks/03_baselines.ipynb` (`greatest(unit_sales, 0)`); feature table (planned) |
-| DI-15 | Extreme values | Max 89,440 (store 39, MEATS item 1976284, sold on only 25 days); min −15,372 (store 18, BEVERAGES item 1166474, 3 days after a 9,025 spike; item normally ~10 a day) | Distorts training | Cap or flag. EDA 1.4: 99.9% of sale days sell 214 units or fewer, so days above 214 units are checked first | Open (feature table) | |
+| DI-15 | Extreme values | Max 89,440 (store 39, MEATS item 1976284, sold on only 25 days); min −15,372 (store 18, BEVERAGES item 1166474, 3 days after a 9,025 spike; item normally ~10 a day) | A few very large days can pull the model away from normal days during training | Cap for training only. A day is capped if it sold more than 10 times the item's usual sales (the average over the 28 days before it) and more than 214 units. A capped day gets the higher of these two lines. The real sales are kept, and the model is always scored against them. The lags and averages use the capped sales. How 10 and 214 were chosen: see "DI-15: how the cap numbers were chosen" below | Decided | databricks/02_build_features.ipynb (step 6, sales_capped) |
 | DI-16 | Fractional sales mean kilograms | 8.19M rows (6.5%), all in weighed families (PRODUCE, MEATS, POULTRY, …) | One overall error figure mixes kilograms with pieces | Report accuracy per family as well as overall | Decided | Evaluation (planned) |
 | DI-17 | Christmas missing every year | No rows on 2013–2016-12-25 | Stores closed | Expected | Noted | |
 | DI-25 | `unit_sales` is a 4-byte float | Stored as `real` in PostgreSQL and `FLOAT` on Databricks: about 7 significant digits. Total sales are 1,073,610,268.79 units; at that size a 4-byte float can only store steps of 64 | Sums of `unit_sales` lose small amounts, and the PostgreSQL sum of a `real` column is itself a `real` | Cast to an exact decimal (`dbt.type_numeric()`: numeric(28,6) on PostgreSQL, decimal(28,6) on Databricks) before summing | Decided | `fct_sales_daily_store_family` (reconciliation test `assert_sales_daily_store_family_reconciles`) |
 | DI-26 | The number of items selling changes in steps before mid-2015 | Items selling per day grew from 44,842 (2013) to 104,882 (2017), with ups and downs in 2014, a drop in early 2015 and a jump in mid-2015. Sales per item stays between 8.1 and 9.2 in every year (EDA 2.1) | Total sales look like growth when they are not. If items were missing from the data for some weeks, zero-fill would add false zeros there | Compare periods with sales per item, never totals. Test two training windows, from 2014-04-01 and from 2015-07-01. EDA 1.6 confirmed one such gap: 7 whole families are missing from January to May 2015 (DI-28) | Open (modelling stage) | `notebooks/02_eda.ipynb` (sales per item from 2.2 on) |
 | DI-27 | Promotion data starts slowly | The share of items selling that are on promotion starts near 0 in April 2014 and grows over the first months; 2.6% in 2014 (April to December), 3.8% in 2015, 9.9% in 2016, 11.6% in 2017 (EDA 5.1) | Promotions may be under-recorded in the first months, so the model could learn a weaker promotion effect there | The same window test as DI-26: the window from 2015-07-01 skips this period | Open (modelling stage) | |
 | DI-28 | 7 families have no sales for 4 to 5 months in 2015 | Baby care, celebration, home care, ladieswear, pet supplies, players and electronics, and school and office supplies: first seen in EDA 6.2. EDA 1.6: the last sale before the gap is on 2014-12-31 in all 7 families; they come back on 2015-05-04 (home care), 2015-05-25 (pet supplies) or 2015-06-01 (the other 5), a gap of 123 to 151 days. 162 of their 207 items sold before the gap. All 7 stop on the same day in every store, which looks like missing data | Zero-fill would add false zeros in the gap for 162 items. They also can't be compared with 2015 in EDA 6.2 | For these 7 families, start each series at its first sale in 2015 or later, so it starts again after the gap. Their 2014 rows are not used | Decided | `notebooks/02_eda.ipynb` (1.6); feature table (planned) |
+
+### DI-15: how the cap numbers were chosen
+
+**Why 214 units:** in the exploratory analysis, a 1% random sample of sale days (1,039,233 rows from 2014-04-01 to 2017-08-15) showed that 99.9% of them sold 214 units or fewer (question 1.4 in notebooks/02_eda.ipynb). So a day of 214 units or fewer is never capped, even if it is far above the item's usual sales. This protects the normal days of small items. For example, an item that usually sells 2 units and sells 30 on a promotion day keeps its 30.
+
+**Why 10 times the usual sales:** the exploratory analysis measured how much a day rises above normal for known reasons. The table shows the largest value found for each effect (for Sunday and December, the highest of the yearly values; for the others, the main result of the question):
+
+| Effect | Rise | Question in notebooks/02_eda.ipynb |
+|---|---|---|
+| Sunday | 1.28 times | 2.2 |
+| December | 1.19 times | 2.3 |
+| Extra holiday days around Christmas | 1.22 times | 3.1 |
+| First day of the month | 1.15 times | 4.1 |
+| Promotion (median series) | 1.30 times | 5.2 |
+| Earthquake week | about 1.42 times (sales per item rose 42% more than in the same week of 2015) | 6.1 |
+
+When several effects fall on the same day, they multiply. If a Sunday, December, an extra holiday day, the first day of the month and a promotion all fell on one day: 1.28 x 1.19 x 1.22 x 1.15 x 1.30 = about 2.8 times normal. With the earthquake week (the biggest single effect) in place of the promotion: about 3.0 times normal.
+
+So even the strongest known combination stays near 3 times the usual sales. A safety margin of 3 times on top of that gives about 8.3 to 9.1. This is rounded up to 10. A day above 10 times the usual sales is far beyond what the known effects explain.
+
+**Why the higher of the two lines:** a capped day still sold a lot. If an item usually sold 0 units, 10 times the usual sales would be 0, and the cap would erase a real sale. The higher line keeps at least 214 units.
+
+**Limitations:**
+- The first day of a series has no usual sales, so it is never capped.
+- After a very large day, the usual sales stay high for the next 28 days. So a second large day soon after may not be capped.
+- 10 is a judgement, not a value fitted to the data. The effects above are averages, and single items can rise more.
+
+**Result (databricks/02_build_features.ipynb, section 11):** the cap changed 11,833 days, 0.0074% of all days in the feature table. They held 4,222,071.9 units, 0.48% of all units sold. The biggest day (89,440 units) becomes 1,551.1. A few days stay high where an item has no normal history before them (item 1162932 in store 2: 15,000 units kept, 30,000 lowered only to 25,000).
 
 ## stores.csv and items.csv
 
