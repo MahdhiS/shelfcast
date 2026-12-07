@@ -54,10 +54,11 @@ flowchart TD
     B --> C[(PostgreSQL: raw)]
     C --> D[dbt: staging → intermediate → marts + tests]
     D --> P[Power BI report for managers]
-    D --> N[EDA and baselines notebooks]
+    D --> N[EDA notebook]
     A --> K[PySpark load on Databricks: shelfcast.raw]
     K --> L[Same dbt project on Databricks: marts + tests]
     L --> M[PySpark feature table: 160M rows]
+    M --> Q[Baselines: the score to beat]
     M --> E[Models: K-means clusters, LightGBM forecast, spike classifier + SHAP]
     E --> F[MLflow experiment tracking]
     F --> G[FastAPI service + dashboard]
@@ -121,14 +122,15 @@ A Power BI report for managers, built on the dbt marts: 3 pages, DAX measures ch
 
 The models need one row for every series (one item in one store) on every day the store was open, with the sales 14, 21, 28 and 364 days earlier. Built from the 125 million sales rows, that is 192,412,080 rows before the closed days and the days before 2014-04-01 are removed.
 
-**Why Databricks:** a timing test in PostgreSQL, on a 10% sample, estimated about 76 minutes for the full table, and more sort memory did not help. So this one step runs with PySpark on Databricks, which splits the work across many workers. The rest of the project (warehouse, analysis, baselines, Power BI) stays on PostgreSQL.
+**Why Databricks:** a timing test in PostgreSQL, on a 10% sample, estimated about 76 minutes for the full table, and more sort memory did not help. So this one step runs with PySpark on Databricks, which splits the work across many workers. The rest of the project (warehouse, analysis, Power BI) stays on PostgreSQL. The baselines read a small export of the feature table on a laptop.
 
 **The Databricks pipeline** (catalog shelfcast):
 
 ```
-1. databricks/01_load_raw.ipynb        raw files      -> shelfcast.raw.*         the raw tables; row counts match PostgreSQL
-2. dbt build --target databricks       shelfcast.raw  -> shelfcast.analytics_*   the same dbt project: 18 models, 49 tests
-3. databricks/02_build_features.ipynb  the marts      -> shelfcast.features.daily_sales_features
+1. databricks/01_load_raw.ipynb                raw files          -> shelfcast.raw.*         the raw tables; row counts match PostgreSQL
+2. dbt build --target databricks               shelfcast.raw      -> shelfcast.analytics_*   the same dbt project: 18 models, 49 tests
+3. databricks/02_build_features.ipynb          the marts          -> shelfcast.features.daily_sales_features
+4. databricks/03_export_modelling_data.ipynb   the feature table  -> a 23 MB file with the days the baselines need
 ```
 
 **The table:** 160,737,414 rows and 35 columns, from 2014-04-01 to 2017-08-15. Every input is known 14 days before its day, because the models forecast 14 days ahead. Every column, its basis and the columns left out on purpose are in [features.md](docs/features.md).
@@ -141,12 +143,14 @@ The table lives on Databricks, not in this repo. The three steps above rebuild i
 
 ## Results
 
-**Baselines** ([notebook](notebooks/03_baselines.ipynb)): every model is scored on the same answer key, 11,823,235 rows over 4 validation folds and 1 test window. WAPE is the total error as a percent of total sales (lower is better); bias above 0 means forecasting too much.
+**How every forecast is scored** ([evaluation](docs/evaluation.md)): 4 validation folds and 1 test window, each a forecast date and the 14 days after it, split by time. Every forecast is scored on the same 11,819,317 rows from the feature table. WAPE is the total error as a percent of total sales (lower is better); bias above 0 means forecasting too much.
+
+**Baselines** ([notebook](notebooks/03_baselines.ipynb)):
 
 | Baseline | WAPE, average of 4 folds | WAPE, test window | Bias, December fold |
 |---|---|---|---|
 | Last week (same weekday) | 68.7% | 74.4% | -21.0% |
-| 4-week average (same weekday) | 61.2% | 62.2% | -21.2% |
+| 4-week average (same weekday) | 61.2% | 62.1% | -21.2% |
 
 The 4-week average is the score every model must beat. Both baselines forecast December about a fifth too low.
 
@@ -162,8 +166,9 @@ The 4-week average is the score every model must beat. Both baselines forecast D
 - [x] Raw data loaded into Databricks straight from Kaggle with PySpark, row counts checked against PostgreSQL ([notebook](databricks/01_load_raw.ipynb))
 - [x] The same dbt warehouse built and tested on Databricks (18 models, 49 tests)
 - [x] Exploratory analysis: 7 chapters, each ending in a decision for the model ([notebook](notebooks/02_eda.ipynb))
-- [x] Baselines: answer key for every model, two baselines, WAPE, MAE and bias with unit tests ([notebook](notebooks/03_baselines.ipynb))
 - [x] Feature table on Databricks with PySpark, 160,737,414 rows, leakage-checked ([notebook](databricks/02_build_features.ipynb), [columns](docs/features.md))
+- [x] Evaluation design: 5 windows split by time, WAPE, MAE and bias, with unit tests ([evaluation](docs/evaluation.md))
+- [x] Two baselines built from the feature table: the score every model must beat ([notebook](notebooks/03_baselines.ipynb))
 - [ ] Ridge and LightGBM forecast, tracked in MLflow
 - [ ] Product clustering, spike classifier with SHAP, order quantities
 - [ ] FastAPI service and monitoring dashboard
@@ -177,17 +182,19 @@ The 4-week average is the score every model must beat. Both baselines forecast D
 shelfcast/
 ├── data/raw/            # Kaggle CSVs (not in git)
 ├── databricks/          # notebooks that run on Databricks, in run order
-│   ├── 01_load_raw.ipynb        # raw files into Databricks tables
-│   └── 02_build_features.ipynb  # the feature table the models learn from
+│   ├── 01_load_raw.ipynb                # raw files into Databricks tables
+│   ├── 02_build_features.ipynb          # the feature table the models learn from
+│   └── 03_export_modelling_data.ipynb   # exports the days the baselines need
 ├── docs/
 │   ├── data_dictionary.md   # what every column means, and where that comes from
 │   ├── data_issues.md       # data-quality problems and how each is handled
+│   ├── evaluation.md        # how every forecast is split and scored
 │   ├── features.md          # every column of the feature table, with its basis
 │   └── images/              # report screenshots
 ├── notebooks/
 │   ├── 01_profiling.ipynb   # first look at every raw file
 │   ├── 02_eda.ipynb         # exploratory analysis: what drives sales, and the decisions for the model
-│   └── 03_baselines.ipynb   # answer key and the two baselines every model must beat
+│   └── 03_baselines.ipynb   # the two baselines every model must beat
 ├── powerbi/
 │   ├── README.md                     # screenshots of every page
 │   └── shelfcast_sales_report.pbix   # Power BI report (open with Power BI Desktop)
@@ -199,7 +206,7 @@ shelfcast/
 │   ├── tests/               # custom tests on the raw data
 │   └── profiles.yml         # connections (PostgreSQL and Databricks), secrets read from .env
 ├── sql/                 # checks run after each load (kept for reference; they now also run as dbt tests)
-├── src/shelfcast/       # reusable Python code (metrics: WAPE, MAE, bias)
+├── src/shelfcast/       # reusable Python code (metrics: WAPE, MAE, bias; windows: the 5 evaluation windows)
 ├── tests/               # unit tests (uv run pytest)
 ├── pyproject.toml
 └── uv.lock
@@ -243,7 +250,8 @@ shelfcast/
       uv run --env-file ../.env dbt build --target databricks
       ```
    5. Import and run databricks/02_build_features.ipynb.
-7. **Unit tests:** `uv run pytest` checks the scoring functions.
+   6. Import and run databricks/03_export_modelling_data.ipynb. Download the part- file it writes (in /Volumes/shelfcast/features/exports/baseline_windows) and save it as data/processed/baseline_windows.parquet. The baselines notebook reads it.
+7. **Unit tests:** `uv run pytest` checks the scoring functions and the evaluation windows.
 8. **Power BI report (optional, Windows).** Open `powerbi/shelfcast_sales_report.pbix` in Power BI Desktop. The saved data opens straight away. To refresh from your own database, go to Transform data, Edit parameters, set `Server` and `Database`, then Refresh and enter your PostgreSQL login. No password is stored in the file.
 
 ## Documentation
@@ -251,9 +259,10 @@ shelfcast/
 - [Data dictionary](docs/data_dictionary.md): every column, labelled Official (Kaggle), Observed (our checks) or Unknown
 - [Data issues](docs/data_issues.md): every data problem found and how it is handled
 - [Exploratory analysis](notebooks/02_eda.ipynb): findings and decisions, with a summary at the top and a decisions table at the end
-- [Baselines](notebooks/03_baselines.ipynb): the answer key, the split and the score to beat
 - [Feature table](docs/features.md): every column, why it is there, and what was left out
-- [Databricks notebooks](databricks/): the raw load and the feature table, each with a summary at the top
+- [Evaluation](docs/evaluation.md): how every forecast is split and scored, and why the windows have these dates
+- [Baselines](notebooks/03_baselines.ipynb): the two baselines and the score to beat
+- [Databricks notebooks](databricks/): the raw load, the feature table and the export, each with a summary at the top
 - [Business report](#business-report-power-bi): the Power BI pages, screenshots and design choices
 
 ## Author
