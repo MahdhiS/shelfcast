@@ -27,3 +27,27 @@ def make_windows():
     windows['last_scored_date'] = windows['forecast_date'] + pd.Timedelta(days=SCORED_DAYS)
 
     return windows
+
+def scored_rows_for_window(daily_rows, window_row):
+    # The rows a forecast is scored on, in one window (docs/evaluation.md, section 7):
+    # the 14 scored days of every series that existed on the forecast date.
+    # daily_rows needs the columns date, store_nbr and item_nbr (other columns are kept).
+
+    # 1. the rows in the history days: from the first history date up to and including the forecast date
+    in_history = (daily_rows['date'] >= window_row['first_history_date']) & (daily_rows['date'] <= window_row['forecast_date'])
+    history_rows = daily_rows[in_history]
+
+    # 2. the series that existed on the forecast date: at least one row in the history days
+    existing_series = history_rows[['store_nbr', 'item_nbr']].drop_duplicates()
+
+    # 3. the rows on the 14 scored days
+    in_scored_days = (daily_rows['date'] >= window_row['first_scored_date']) & (daily_rows['date'] <= window_row['last_scored_date'])
+    scored_days_rows = daily_rows[in_scored_days]
+
+    # 4. keep only the series that existed on the forecast date (inner = keep rows found in both)
+    window_scored = scored_days_rows.merge(existing_series, on=['store_nbr', 'item_nbr'], how='inner')
+
+    # 5. label the rows with their window
+    window_scored['window'] = window_row['window']
+
+    return window_scored
