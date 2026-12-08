@@ -1,5 +1,6 @@
 # Reads the modelling sample with smaller column types, so it takes less memory.
-# The file comes from databricks/03_export_modelling_data.ipynb (sections 6 to 10).
+# The files come from databricks/03_export_modelling_data.ipynb: the 10% modelling sample (all 35 columns)
+# and the final model files (22 columns). A column that is not in the file is skipped.
 
 import pandas as pd
 
@@ -51,14 +52,17 @@ def load_modelling_sample(path):
 
     # 3. decimals: 4 bytes instead of 8
     for column in DECIMAL_COLUMNS:
-        sample[column] = sample[column].astype('float32')
+        if column in sample.columns:
+            sample[column] = sample[column].astype('float32')
 
     # 4. small whole numbers: 1 byte instead of 4
     for column in SMALL_NUMBER_COLUMNS:
-        sample[column] = sample[column].astype('int8')
+        if column in sample.columns:
+            sample[column] = sample[column].astype('int8')
 
     # 5. text: category instead of one string per row
     for column in TEXT_COLUMNS:
-        sample[column] = sample[column].astype('category')
+        if column in sample.columns:
+            sample[column] = sample[column].astype('category')
 
     return sample
