@@ -21,6 +21,7 @@ dependencies = [
     "python-dotenv>=1.2.4",
     "scikit-learn>=1.9.1",
     "seaborn>=0.13.2",
+    "shap>=0.54.1",
     "sqlalchemy>=2.1.9",
     "statsmodels>=0.15.0",
 ]
