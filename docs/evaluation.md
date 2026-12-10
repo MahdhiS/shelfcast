@@ -102,6 +102,8 @@ Promotions were not recorded before 2014-04-01 (EDA 5.1, DI-13). So no model tra
 
 It is not possible to know in advance which matters more. So each model is trained both ways, and the start with the lower average WAPE over the 4 validation folds is kept. The baselines do not train, so this choice only applies to the models.
 
+**Result:** the start was tested with LightGBM, the main model (notebooks/05_lightgbm.ipynb, section 8). Trained from 2015-07-01, it scored 56.74% WAPE on the 4 folds (bias -1.23%), against 57.57% (bias +0.20%) from 2014-04-01, and the later start was better in every fold, December included. So the final model trains from 2015-07-01. Ridge, the linear benchmark, was trained from 2014-04-01 only.
+
 ## 7. Which rows are scored
 
 The scored rows come from the feature table (docs/features.md), so every forecast is scored on exactly the same rows.
@@ -160,7 +162,7 @@ Both models are 2 units off every day, so both have a WAPE of 20%. But Model X i
 
 **The code:** src/shelfcast/metrics.py has the three functions: mae (from scikit-learn), wape and bias. Every notebook imports them from there, so every forecast is scored by the same code. tests/test_metrics.py checks them on the Model X and Model Y example above (run with uv run pytest).
 
-**Also planned:** accuracy per product family. Some families are sold in kilograms and others in pieces (DI-16), so one overall number mixes the two.
+**Per family (DI-16).** Some families are sold in kilograms and others in pieces, so one overall number mixes the two. notebooks/07_model_analysis.ipynb (section 5) reports the WAPE and the bias of every family, next to the baseline's and each family's share of the units sold. The same notebook splits the scores by sales size, promotion days, city, store and demand type.
 
 ## 9. The score to beat
 
@@ -176,6 +178,8 @@ Two baselines set the score that every model must beat (notebooks/03_baselines.i
 The rule, set before the scores: the baseline with the lower average WAPE over the 4 folds is the score to beat. So **a model must beat a WAPE of 61.2% on the 4 validation folds**.
 
 Both baselines forecast December too low, by about a fifth. A forecasting model should also bring that bias closer to 0.
+
+**Result:** on the 4 validation folds of the 10% modelling sample, the tuned LightGBM model scored 53.26% WAPE (bias -3.57%), against 61.0% for the 4-week baseline on the same sample (notebooks/05_lightgbm.ipynb). The final model, trained on every series from 2015-07-01, was scored once on the test window: 54.41% WAPE (bias +3.32%), against 62.15% (bias +3.79%) for the 4-week baseline on the same rows (notebooks/06_final_models.ipynb). notebooks/07_model_analysis.ipynb (section 11) explains how to read this number.
 
 ## Words used
 
