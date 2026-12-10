@@ -100,3 +100,21 @@ store_transactions_14_days_before and family_sales_14_days_before are built with
 - No join added rows: 160,737,414 rows after every join.
 - No empty values in the targets, the promotion flag, the calendar columns or the item and store columns.
 - Leakage check: on the 157,330,839 rows where the day 14 days earlier exists, a second method (the date shift) gives the same sales_14_days_before on every row. 0 rows differ.
+## Built from this table: the spike labels
+
+The spike classifier (notebooks/08_spike_classifier.ipynb) needs a yes/no label for each day. databricks/03_export_modelling_data.ipynb (section 22) builds it from this table and saves it as shelfcast.features.spike_labels.
+
+| | |
+|---|---|
+| One row | one item, in one store, on one labelled day |
+| Days | 2015-07-01 to 2017-08-15 |
+| Rows | 113,086,086 labelled days, 1,971,294 of them spikes (a spike share of 0.0174) |
+| Columns | store_nbr, item_nbr, date, sales, normal_sales, is_spike |
+
+**The rule:** a day is a spike (is_spike = 1) if it sells more than 3 times its normal sales and more than 10 units. normal_sales is the median of the real sales on the same weekday 7, 14, 21 and 28 days before. A day gets a label only if all 4 of those days have a row. The label uses the real sales, not sales_capped, because the cap lowers exactly the big days the label looks for.
+
+**Not an input:** normal_sales uses the day 7 days before, which can be after the forecast date. It builds the label only, and is never given to a model.
+
+**Check:** on the series of the 10% modelling sample, the Spark label gives the same counts as the pandas label in notebook 08 (12,580,038 labelled days; 8,145,194 labelled days with 134,467 spikes from 2015-07-01 to 2016-12-13).
+
+**Exports for the final classifier** (section 24, the 25 inputs of notebook 08 section 7.3 and the label): classifier_train_all_series (110,655,983 labelled days to 2017-08-01) and classifier_test_window_all_series (all 7,306,919 rows from 2017-07-05 to 2017-08-15, with the label where a day has one).
