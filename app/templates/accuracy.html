@@ -1,0 +1,110 @@
+{% extends 'base.html' %}
+
+{% block title %}Forecast accuracy: Shelfcast{% endblock %}
+
+{% block content %}
+<h1>Forecast accuracy: can I trust these orders?</h1>
+<p class="lead">Measured once, after the two weeks from {{ first_day }} to {{ last_day }}, against the real sales in the warehouse.
+Every score is shown next to the same score for a simple 4-week average, the benchmark the model has to beat.</p>
+
+<div class="cards">
+  <div class="card">
+    <div class="label">WAPE per day (lower is better)</div>
+    <div class="value">{{ '%.2f' | format(overall.model_wape_day) }}%</div>
+    <div class="compare">4-week average: {{ '%.2f' | format(overall.baseline_wape_day) }}%</div>
+  </div>
+  <div class="card">
+    <div class="label">WAPE per two-week order</div>
+    <div class="value">{{ '%.2f' | format(overall.model_wape_order) }}%</div>
+    <div class="compare">4-week average: {{ '%.2f' | format(overall.baseline_wape_order) }}%</div>
+  </div>
+  <div class="card">
+    <div class="label">Orders that covered sales</div>
+    <div class="value">{{ '%.2f' | format(overall.model_covered_percent) }}%</div>
+    <div class="compare">4-week average: {{ '%.2f' | format(overall.baseline_covered_percent) }}%</div>
+  </div>
+  <div class="card">
+    <div class="label">Units short (of units sold)</div>
+    <div class="value">{{ '%.2f' | format(overall.model_units_short_percent) }}%</div>
+    <div class="compare">4-week average: {{ '%.2f' | format(overall.baseline_units_short_percent) }}%</div>
+  </div>
+  <div class="card">
+    <div class="label">Units left over (of units sold)</div>
+    <div class="value">{{ '%.2f' | format(overall.model_left_over_percent) }}%</div>
+    <div class="compare">4-week average: {{ '%.2f' | format(overall.baseline_left_over_percent) }}%</div>
+  </div>
+</div>
+<p class="note">The order scores compare the two methods on the same {{ orders_compared }} orders.
+A day's sales are small and jumpy, so the error per day is high; over a two-week order the ups and downs cancel out, so the error is about half.</p>
+
+<h2>By {{ breakdown }}</h2>
+<div class="switch">Break down by:
+  <a href="/accuracy?breakdown=store" {% if breakdown == 'store' %}class="active"{% endif %}>Store</a>
+  <a href="/accuracy?breakdown=family" {% if breakdown == 'family' %}class="active"{% endif %}>Family</a>
+</div>
+
+<div class="chart-box" id="chart-box">
+  <canvas id="wape-chart" data-chart='{{ chart | tojson }}'></canvas>
+</div>
+
+<div class="table-box">
+<table>
+  <tr>
+    <th>{{ breakdown | capitalize }}</th>
+    <th class="number">Orders compared</th>
+    <th class="number">WAPE per day: model</th>
+    <th class="number">4-week average</th>
+    <th class="number">WAPE per order: model</th>
+    <th class="number">4-week average</th>
+    <th class="number">Covered: model</th>
+    <th class="number">4-week average</th>
+    <th class="number">Left over: model</th>
+    <th class="number">4-week average</th>
+  </tr>
+  {% for row in groups %}
+  <tr>
+    <td>{{ row.group_name }}</td>
+    <td class="number">{{ row.orders }}</td>
+    <td class="number"><b>{{ '%.2f' | format(row.model_wape_day) }}%</b></td>
+    <td class="number">{{ '%.2f' | format(row.baseline_wape_day) }}%</td>
+    <td class="number"><b>{{ '%.2f' | format(row.model_wape_order) }}%</b></td>
+    <td class="number">{{ '%.2f' | format(row.baseline_wape_order) }}%</td>
+    <td class="number"><b>{{ '%.2f' | format(row.model_covered_percent) }}%</b></td>
+    <td class="number">{{ '%.2f' | format(row.baseline_covered_percent) }}%</td>
+    <td class="number"><b>{{ '%.2f' | format(row.model_left_over_percent) }}%</b></td>
+    <td class="number">{{ '%.2f' | format(row.baseline_left_over_percent) }}%</td>
+  </tr>
+  {% endfor %}
+</table>
+</div>
+<p class="note">Sorted with the highest model WAPE per day first, so the stores or families to check most carefully are at the top.</p>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<script>
+  // the numbers come from Python (the chart dictionary in app/main.py), written into the canvas's data-chart attribute
+  const canvas = document.getElementById('wape-chart');
+  const chartData = JSON.parse(canvas.dataset.chart);
+
+  // the box gets its height first, so the chart can fill it
+  document.getElementById('chart-box').style.height = chartData.height + 'px';
+
+  new Chart(canvas, {
+    type: 'bar',
+    data: {
+      labels: chartData.labels,
+      datasets: [
+        { label: 'Model', data: chartData.model, backgroundColor: '#3b6fd8' },
+        { label: '4-week average', data: chartData.baseline, backgroundColor: '#b8c1d6' },
+      ],
+    },
+    options: {
+      indexAxis: 'y',
+      maintainAspectRatio: false,
+      plugins: { title: { display: true, text: 'WAPE per day (lower is better)' } },
+      scales: { x: { beginAtZero: true, ticks: { callback: (value) => value + '%' } } },
+    },
+  });
+</script>
+{% endblock %}

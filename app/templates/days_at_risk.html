@@ -1,0 +1,69 @@
+{% extends 'base.html' %}
+
+{% block title %}Days at risk, store {{ store }}: Shelfcast{% endblock %}
+
+{% block content %}
+<h1>Days at risk of a spike, store {{ store }}, {{ city }}</h1>
+<p class="lead">Days the spike classifier flagged: a chance of {{ summary.threshold_percent }}% or more.
+The orders do not include extra stock for these days. The store manager decides whether to order more.</p>
+
+<form class="pickers" method="get" action="/days-at-risk">
+  <label>Store
+    <select name="store">
+      {% for row in stores %}
+      <option value="{{ row.store_nbr }}" {% if row.store_nbr == store %}selected{% endif %}>{{ row.store_nbr }}, {{ row.city }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>Family
+    <select name="family">
+      <option value="all">All families</option>
+      {% for name in families %}
+      <option value="{{ name }}" {% if name == family %}selected{% endif %}>{{ name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <button type="submit">Show days at risk</button>
+</form>
+
+<div class="cards">
+  <div class="card"><div class="label">Days at risk</div><div class="value">{{ summary.days }}</div></div>
+  <div class="card"><div class="label">Items involved</div><div class="value">{{ summary.items_involved }}</div></div>
+</div>
+
+<div class="table-box">
+<table>
+  <tr>
+    <th>Date</th>
+    <th>Item</th>
+    <th>Family</th>
+    <th class="number">Spike chance</th>
+    <th class="number">Forecast that day</th>
+    <th class="number">A spike would sell at least</th>
+    <th>What raised the chance most</th>
+  </tr>
+  {% for day in days %}
+  <tr>
+    <td>{{ day.date }}</td>
+    <td>{{ day.item_nbr }}</td>
+    <td>{{ day.family }}</td>
+    <td class="number"><b>{{ day.chance_percent }}%</b></td>
+    <td class="number">{{ day.forecast }}</td>
+    <td class="number">about {{ day.minimum_spike_units }} units</td>
+    <td>
+      <ol class="reasons">
+        {% for sentence in day.reasons %}
+        <li>{{ sentence }}</li>
+        {% endfor %}
+      </ol>
+    </td>
+  </tr>
+  {% endfor %}
+</table>
+</div>
+
+<p class="note">A spike is a day that sells more than 3 times its normal sales and more than 10 units.
+On the forecast date the normal sales of a day are not known yet, so the day's forecast stands in for them: that is why the spike line says "about".
+On the test fortnight, about 37% of flagged days were real spikes (precision 0.3726), so a flag is a warning, not a certainty.
+The reasons show what the model used to raise the chance, not what causes a spike.</p>
+{% endblock %}

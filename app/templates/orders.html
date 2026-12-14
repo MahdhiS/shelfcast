@@ -1,0 +1,66 @@
+{% extends 'base.html' %}
+
+{% block title %}Orders, store {{ store }}: Shelfcast{% endblock %}
+
+{% block content %}
+<h1>Orders for store {{ store }}, {{ city }}</h1>
+<p class="lead">Placed on the forecast date, {{ forecast_date }}. Each order covers the 14 days from {{ first_day }} to {{ last_day }}.</p>
+
+<form class="pickers" method="get" action="/orders">
+  <label>Store
+    <select name="store">
+      {% for row in stores %}
+      <option value="{{ row.store_nbr }}" {% if row.store_nbr == store %}selected{% endif %}>{{ row.store_nbr }}, {{ row.city }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>Family
+    <select name="family">
+      <option value="all">All families</option>
+      {% for name in families %}
+      <option value="{{ name }}" {% if name == family %}selected{% endif %}>{{ name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <button type="submit">Show orders</button>
+</form>
+
+<div class="cards">
+  <div class="card"><div class="label">Orders</div><div class="value">{{ summary.orders }}</div></div>
+  <div class="card"><div class="label">Units to order</div><div class="value">{{ summary.units }}</div></div>
+  <div class="card"><div class="label">Start from the model</div><div class="value">{{ summary.from_model }}</div></div>
+  <div class="card"><div class="label">Start from the 4-week average</div><div class="value">{{ summary.from_baseline }}</div></div>
+</div>
+
+<div class="table-box">
+<table>
+  <tr>
+    <th>Item</th>
+    <th>Family</th>
+    <th>Class</th>
+    <th>Promotion in the 14 days</th>
+    <th class="number">14-day forecast</th>
+    <th>Starts from</th>
+    <th class="number">Extra stock</th>
+    <th class="number">Order (units)</th>
+  </tr>
+  {% for row in orders %}
+  <tr>
+    <td>{{ row.item_nbr }}</td>
+    <td>{{ row.family }}</td>
+    <td>{{ row.item_class }}</td>
+    <td>{{ row.promotion }}</td>
+    <td class="number">{{ row.forecast_total }}</td>
+    <td>{{ row.starting_from }}</td>
+    <td class="number">{{ '%.2f' | format(row.extra_stock_percent) }}%</td>
+    <td class="number"><b>{{ '{:,}'.format(row.order_units) }}</b></td>
+  </tr>
+  {% endfor %}
+</table>
+</div>
+
+<p class="note">How an order is made: the 14-day forecast x (1 + the extra stock), rounded up to whole units.
+The extra stock depends on how much the item usually sells and whether it has a promotion.
+The smallest sellers without a promotion start from the 4-week average, which forecasts them better than the model.
+The data has no product names, so items are shown by number, family and class.</p>
+{% endblock %}
