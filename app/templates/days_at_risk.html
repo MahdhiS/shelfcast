@@ -3,9 +3,32 @@
 {% block title %}Days at risk, store {{ store }}: Shelfcast{% endblock %}
 
 {% block content %}
-<h1>Days at risk of a spike, store {{ store }}, {{ city }}</h1>
-<p class="lead">Days the spike classifier flagged: a chance of {{ summary.threshold_percent }}% or more.
-The orders do not include extra stock for these days. The store manager decides whether to order more.</p>
+<div class="page-head">
+  <div class="page-text">
+    <h1>Days at risk of a sales spike: store {{ store }}, {{ city }}</h1>
+    <p class="question">On which days might an item suddenly sell far more than usual, more than the order's safety margin can cover?
+    Each row is one flagged day. Whether to order extra is the manager's call: the two-week orders don't include it.</p>
+    <details class="behind" open>
+      <summary>Behind this page</summary>
+      <p>A second model, a LightGBM classifier, gives every item, store and day in the two weeks a chance of a spike.
+      A spike is a day that sells more than 3 times its normal sales and more than 10 units, where "normal" is the middle value
+      (median) of the same weekday over the 4 weeks before. A day is flagged when its chance is {{ summary.threshold_percent }}% or more,
+      a cut-off chosen on past periods. The reasons come from SHAP: the three inputs that raised that day's chance the most.
+      They show what the model used, not what causes a spike.</p>
+    </details>
+  </div>
+
+  <div class="tag tag-hot">
+    <div class="tag-top">Store {{ store }}, {{ city }}</div>
+    <div class="tag-sub">{{ fortnight }}{% if family != 'all' %}, {{ family }}{% endif %}</div>
+    <div class="tag-big">{{ summary.days }}<small>flagged days</small></div>
+    <div class="tag-facts">
+      <span><b>{{ summary.items_involved }}</b> items with a flagged day</span>
+      <span>Flag cut-off: <b>{{ summary.threshold_percent }}%</b></span>
+    </div>
+    <div class="barcode" aria-hidden="true"></div>
+  </div>
+</div>
 
 <form class="pickers" method="get" action="/days-at-risk">
   <label>Store
@@ -26,34 +49,33 @@ The orders do not include extra stock for these days. The store manager decides 
   <button type="submit">Show days at risk</button>
 </form>
 
-<div class="cards">
-  <div class="card"><div class="label">Days at risk</div><div class="value">{{ summary.days }}</div></div>
-  <div class="card"><div class="label">Items involved</div><div class="value">{{ summary.items_involved }}</div></div>
-</div>
-
+{% if days %}
 <div class="table-box">
 <table>
   <tr>
     <th>Date</th>
     <th>Item</th>
     <th>Family</th>
-    <th class="number">Spike chance</th>
-    <th class="number">Forecast that day</th>
-    <th class="number">A spike would sell at least</th>
-    <th>What raised the chance most</th>
+    <th>Chance of a spike</th>
+    <th class="number">Expected sales that day</th>
+    <th class="number">A spike would mean</th>
+    <th>Main reasons (from the model)</th>
   </tr>
   {% for day in days %}
   <tr>
-    <td>{{ day.date }}</td>
+    <td class="nowrap">{{ day.short_date }}</td>
     <td>{{ day.item_nbr }}</td>
     <td>{{ day.family }}</td>
-    <td class="number"><b>{{ day.chance_percent }}%</b></td>
+    <td class="nowrap">
+      <progress class="chance" max="100" value="{{ day.chance_percent }}"></progress>
+      <b>{{ day.chance_percent }}%</b>
+    </td>
     <td class="number">{{ day.forecast }}</td>
-    <td class="number">about {{ day.minimum_spike_units }} units</td>
+    <td class="number nowrap">about {{ day.minimum_spike_units }} units or more</td>
     <td>
       <ol class="reasons">
-        {% for sentence in day.reasons %}
-        <li>{{ sentence }}</li>
+        {% for reason in day.reasons %}
+        <li title="{{ reason.raw }}">{{ reason.sentence }}</li>
         {% endfor %}
       </ol>
     </td>
@@ -61,9 +83,12 @@ The orders do not include extra stock for these days. The store manager decides 
   {% endfor %}
 </table>
 </div>
+{% else %}
+<p class="empty">No flagged days for this store and family: the model gave no day a {{ summary.threshold_percent }}% or higher chance of a spike.
+Try another store or "All families".</p>
+{% endif %}
 
-<p class="note">A spike is a day that sells more than 3 times its normal sales and more than 10 units.
-On the forecast date the normal sales of a day are not known yet, so the day's forecast stands in for them: that is why the spike line says "about".
-On the test fortnight, about 37% of flagged days were real spikes (precision 0.3726), so a flag is a warning, not a certainty.
-The reasons show what the model used to raise the chance, not what causes a spike.</p>
+<p class="note">How reliable are the flags? On the test fortnight, about 37 in 100 flagged days really spiked, against about 8 in 100
+for the simple rule "every promotion day is risky". The model catches about 13% of all spike days, so a flag is a warning, not a certainty.
+Hover over a reason to see the model's input and its value.</p>
 {% endblock %}

@@ -8,16 +8,16 @@ WEEKDAYS = {1: 'Monday', 2: 'Tuesday', 3: 'Wednesday', 4: 'Thursday', 5: 'Friday
 
 # the sales on the same weekday: input name -> how long before
 SAME_WEEKDAY_SALES = {
-    'sales_14_days_before': '2 weeks before',
-    'sales_21_days_before': '3 weeks before',
-    'sales_28_days_before': '4 weeks before',
-    'sales_364_days_before': 'a year before (52 weeks)',
+    'sales_14_days_before': '2 weeks earlier',
+    'sales_21_days_before': '3 weeks earlier',
+    'sales_28_days_before': '4 weeks earlier',
+    'sales_364_days_before': 'a year earlier (52 weeks)',
 }
 
-# the average daily sales: input name -> over which days
+# the average daily sales: input name -> [its name for a reader, over which days]
 AVERAGE_SALES = {
-    'average_sales_14_to_20_days_before': 'the week from 14 to 20 days before',
-    'average_sales_14_to_41_days_before': 'the 4 weeks from 14 to 41 days before',
+    'average_sales_14_to_20_days_before': ['Recent sales level', 'the week 2 weeks ago'],
+    'average_sales_14_to_41_days_before': ['Usual sales level', 'the 4 weeks before the last 2'],
 }
 
 # the yes/no inputs: input name -> [the sentence when it is 1, the sentence when it is 0]
@@ -32,24 +32,26 @@ FLAGS = {
 }
 
 # the inputs that are names or codes: input name -> the sentence, with {} where the value goes
+#     (codes that mean nothing to a reader, like a class number, are left out of the sentence)
 NAMES = {
-    'store_nbr': 'This store (store {})',
-    'item_nbr': 'This item (item {})',
-    'item_class': "This item's class ({})",
-    'family': 'This family ({})',
-    'city': 'This city ({})',
-    'state': 'This state ({})',
-    'store_type': 'This store type ({})',
-    'store_cluster': 'This store cluster ({})',
+    'store_nbr': 'The store itself (its own sales history)',
+    'item_nbr': 'The item itself (its own sales history)',
+    'item_class': "The item's product class",
+    'family': 'The product family ({})',
+    'city': 'The city ({})',
+    'state': 'The province ({})',
+    'store_type': "The store's type",
+    'store_cluster': "The store's group of similar stores",
 }
 
 
 def number_in_words(value):
-    # A sales number as text: a whole number without decimals (3, not 3.0), any other number with one decimal (2.4).
+    # A sales number as text: a whole number without decimals (3, not 3.0), any other number with one decimal (2.4),
+    # with a thousands separator (1,250).
     number = round(float(value), 1)
     if number == int(number):
-        return str(int(number))
-    return str(number)
+        return '{:,}'.format(int(number))
+    return '{:,.1f}'.format(number)
 
 
 def reason_in_words(input_name, input_value):
@@ -71,20 +73,20 @@ def reason_in_words(input_name, input_value):
         return 'Sold ' + number_in_words(value) + ' units on the same weekday ' + when
 
     if input_name in AVERAGE_SALES:
-        period = AVERAGE_SALES[input_name]
+        name, period = AVERAGE_SALES[input_name]
         if is_empty:
-            return 'No sales record in ' + period
-        return 'Sold about ' + number_in_words(value) + ' units a day in ' + period
+            return name + ': no sales record (' + period + ')'
+        return name + ': about ' + number_in_words(value) + ' units a day (' + period + ')'
 
     if input_name == 'store_transactions_14_days_before':
         if is_empty:
-            return 'No receipt count for the store 2 weeks before'
-        return 'The store had ' + number_in_words(value) + ' receipts on the same weekday 2 weeks before'
+            return 'Customer visits to the store 2 weeks earlier: no record'
+        return 'Customer visits to the store 2 weeks earlier: ' + number_in_words(value) + ' receipts'
 
     if input_name == 'family_sales_14_days_before':
         if is_empty:
-            return "No sales record for this item's family in the store 2 weeks before"
-        return "The store sold " + number_in_words(value) + " units of this item's family on the same weekday 2 weeks before"
+            return 'Sales of this product family in the store 2 weeks earlier: no record'
+        return 'Sales of this product family in the store 2 weeks earlier: ' + number_in_words(value) + ' units'
 
     if input_name == 'day_of_week':
         return 'A ' + WEEKDAYS[int(value)]

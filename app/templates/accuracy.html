@@ -3,41 +3,71 @@
 {% block title %}Forecast accuracy: Shelfcast{% endblock %}
 
 {% block content %}
-<h1>Forecast accuracy: can I trust these orders?</h1>
-<p class="lead">Measured once, after the two weeks from {{ first_day }} to {{ last_day }}, against the real sales in the warehouse.
-Every score is shown next to the same score for a simple 4-week average, the benchmark the model has to beat.</p>
+<div class="page-head">
+  <div class="page-text">
+    <h1>Forecast accuracy: can these orders be trusted?</h1>
+    <p class="question">After the two weeks were over ({{ fortnight }}), every forecast and order was compared with what really sold.
+    Each score is shown next to a simple method, the 4-week average, which the model has to beat.</p>
+    <details class="behind" open>
+      <summary>Behind this page</summary>
+      <p>Scored once on the test fortnight, which no model saw during training or tuning. The real sales come from the warehouse
+      (PostgreSQL), not from the files the models used, and every score matches the analysis notebooks. The 4-week average forecasts
+      each weekday as the average of the same weekday over the last 4 weeks. WAPE (weighted absolute percentage error) is the total size
+      of all the misses divided by the total units sold. In real use, this page would show the previous fortnight.</p>
+    </details>
+  </div>
 
-<div class="cards">
-  <div class="card">
-    <div class="label">WAPE per day (lower is better)</div>
-    <div class="value">{{ '%.2f' | format(overall.model_wape_day) }}%</div>
-    <div class="compare">4-week average: {{ '%.2f' | format(overall.baseline_wape_day) }}%</div>
-  </div>
-  <div class="card">
-    <div class="label">WAPE per two-week order</div>
-    <div class="value">{{ '%.2f' | format(overall.model_wape_order) }}%</div>
-    <div class="compare">4-week average: {{ '%.2f' | format(overall.baseline_wape_order) }}%</div>
-  </div>
-  <div class="card">
-    <div class="label">Orders that covered sales</div>
-    <div class="value">{{ '%.2f' | format(overall.model_covered_percent) }}%</div>
-    <div class="compare">4-week average: {{ '%.2f' | format(overall.baseline_covered_percent) }}%</div>
-  </div>
-  <div class="card">
-    <div class="label">Units short (of units sold)</div>
-    <div class="value">{{ '%.2f' | format(overall.model_units_short_percent) }}%</div>
-    <div class="compare">4-week average: {{ '%.2f' | format(overall.baseline_units_short_percent) }}%</div>
-  </div>
-  <div class="card">
-    <div class="label">Units left over (of units sold)</div>
-    <div class="value">{{ '%.2f' | format(overall.model_left_over_percent) }}%</div>
-    <div class="compare">4-week average: {{ '%.2f' | format(overall.baseline_left_over_percent) }}%</div>
+  <div class="tag tag-result">
+    <div class="tag-top">The result, {{ fortnight }}</div>
+    <div class="tag-big">{{ fewer_left_over }}%<small>fewer units left over</small></div>
+    <div class="tag-sub">than orders from the 4-week average, with as many orders covering their sales.</div>
+    <div class="barcode" aria-hidden="true"></div>
+    <div class="stamp">Checked</div>
   </div>
 </div>
-<p class="note">The order scores compare the two methods on the same {{ orders_compared }} orders.
-A day's sales are small and jumpy, so the error per day is high; over a two-week order the ups and downs cancel out, so the error is about half.</p>
 
-<h2>By {{ breakdown }}</h2>
+<div class="table-box scores">
+<table>
+  <tr>
+    <th>Score</th>
+    <th class="number">Forecast model</th>
+    <th class="number">4-week average</th>
+  </tr>
+  <tr>
+    <td>Average error per day (WAPE), lower is better</td>
+    <td class="number"><b>{{ '%.2f' | format(overall.model_wape_day) }}%</b></td>
+    <td class="number">{{ '%.2f' | format(overall.baseline_wape_day) }}%</td>
+  </tr>
+  <tr>
+    <td>Average error per two-week order (WAPE), lower is better</td>
+    <td class="number"><b>{{ '%.2f' | format(overall.model_wape_order) }}%</b></td>
+    <td class="number">{{ '%.2f' | format(overall.baseline_wape_order) }}%</td>
+  </tr>
+  <tr>
+    <td>Orders that covered sales (service level)</td>
+    <td class="number"><b>{{ '%.2f' | format(overall.model_covered_percent) }}%</b></td>
+    <td class="number">{{ '%.2f' | format(overall.baseline_covered_percent) }}%</td>
+  </tr>
+  <tr>
+    <td>Units short, as a % of units sold</td>
+    <td class="number"><b>{{ '%.2f' | format(overall.model_units_short_percent) }}%</b></td>
+    <td class="number">{{ '%.2f' | format(overall.baseline_units_short_percent) }}%</td>
+  </tr>
+  <tr>
+    <td>Units left over, as a % of units sold</td>
+    <td class="number"><b>{{ '%.2f' | format(overall.model_left_over_percent) }}%</b></td>
+    <td class="number">{{ '%.2f' | format(overall.baseline_left_over_percent) }}%</td>
+  </tr>
+</table>
+</div>
+
+<p class="note">The order scores compare the two methods on the same {{ orders_compared }} orders.
+Checked: these scores were reproduced by two independent paths, the warehouse and the analysis notebooks.</p>
+<p class="note">Why is the error per day so high? One item in one store sells only a few units a day, so missing by one unit is a big miss.
+Over two weeks, the misses up and down partly cancel out, so the error per order is about half.
+Left-over units are not all waste: shelf-stable items carry into the next order, while fresh food may not.</p>
+
+<h2>Where is the model weaker?</h2>
 <div class="switch">Break down by:
   <a href="/accuracy?breakdown=store" {% if breakdown == 'store' %}class="active"{% endif %}>Store</a>
   <a href="/accuracy?breakdown=family" {% if breakdown == 'family' %}class="active"{% endif %}>Family</a>
@@ -51,19 +81,19 @@ A day's sales are small and jumpy, so the error per day is high; over a two-week
 <table>
   <tr>
     <th>{{ breakdown | capitalize }}</th>
-    <th class="number">Orders compared</th>
-    <th class="number">WAPE per day: model</th>
+    <th class="number">Orders</th>
+    <th class="number">Error per day: model</th>
     <th class="number">4-week average</th>
-    <th class="number">WAPE per order: model</th>
+    <th class="number">Error per order: model</th>
     <th class="number">4-week average</th>
-    <th class="number">Covered: model</th>
+    <th class="number">Orders covered: model</th>
     <th class="number">4-week average</th>
-    <th class="number">Left over: model</th>
+    <th class="number">Units left over: model</th>
     <th class="number">4-week average</th>
   </tr>
   {% for row in groups %}
   <tr>
-    <td>{{ row.group_name }}</td>
+    <td class="nowrap">{{ row.group_name }}</td>
     <td class="number">{{ row.orders }}</td>
     <td class="number"><b>{{ '%.2f' | format(row.model_wape_day) }}%</b></td>
     <td class="number">{{ '%.2f' | format(row.baseline_wape_day) }}%</td>
@@ -77,7 +107,7 @@ A day's sales are small and jumpy, so the error per day is high; over a two-week
   {% endfor %}
 </table>
 </div>
-<p class="note">Sorted with the highest model WAPE per day first, so the stores or families to check most carefully are at the top.</p>
+<p class="note">The weakest stores or families are at the top: their orders deserve the closest check.</p>
 {% endblock %}
 
 {% block scripts %}
@@ -90,19 +120,23 @@ A day's sales are small and jumpy, so the error per day is high; over a two-week
   // the box gets its height first, so the chart can fill it
   document.getElementById('chart-box').style.height = chartData.height + 'px';
 
+  // the same fonts and colours as the rest of the page
+  Chart.defaults.font.family = "'Barlow', 'Segoe UI', sans-serif";
+  Chart.defaults.color = '#1e2a2f';
+
   new Chart(canvas, {
     type: 'bar',
     data: {
       labels: chartData.labels,
       datasets: [
-        { label: 'Model', data: chartData.model, backgroundColor: '#3b6fd8' },
-        { label: '4-week average', data: chartData.baseline, backgroundColor: '#b8c1d6' },
+        { label: 'Forecast model', data: chartData.model, backgroundColor: '#2f7d4f' },
+        { label: '4-week average', data: chartData.baseline, backgroundColor: '#b8c4bf' },
       ],
     },
     options: {
       indexAxis: 'y',
       maintainAspectRatio: false,
-      plugins: { title: { display: true, text: 'WAPE per day (lower is better)' } },
+      plugins: { title: { display: true, text: 'Average error per day (WAPE), lower is better' } },
       scales: { x: { beginAtZero: true, ticks: { callback: (value) => value + '%' } } },
     },
   });

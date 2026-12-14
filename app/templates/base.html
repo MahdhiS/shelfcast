@@ -4,51 +4,34 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}Shelfcast{% endblock %}</title>
-<style>
-  body { margin: 0; font-family: system-ui, Segoe UI, sans-serif; background: #f5f6f8; color: #1f2a44; }
-  header { background: #1f2a44; color: #fff; }
-  .bar { max-width: 1200px; margin: 0 auto; padding: 14px 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  .brand { font-size: 22px; font-weight: 700; margin-right: 24px; }
-  nav a { color: #c9d3ea; text-decoration: none; padding: 8px 12px; border-radius: 6px; }
-  nav a:hover { color: #fff; background: #2e3d61; }
-  nav a.active { color: #fff; background: #3b6fd8; }
-  main { max-width: 1200px; margin: 0 auto; padding: 24px; }
-  h1 { margin: 0 0 6px; font-size: 26px; }
-  .lead { margin: 0 0 18px; color: #4a5672; }
-  .pickers { display: flex; flex-wrap: wrap; gap: 14px; align-items: end; background: #fff; padding: 14px; border-radius: 8px; margin-bottom: 18px; }
-  .pickers label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; font-weight: 600; }
-  .pickers select, .pickers button { font-size: 15px; padding: 8px 10px; border-radius: 6px; border: 1px solid #b8c1d6; }
-  .pickers button { background: #3b6fd8; color: #fff; border-color: #3b6fd8; cursor: pointer; }
-  .cards { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 18px; }
-  .card { background: #fff; border-radius: 8px; padding: 12px 16px; min-width: 160px; }
-  .card .label { font-size: 13px; color: #4a5672; }
-  .card .value { font-size: 24px; font-weight: 700; }
-  .table-box { overflow-x: auto; background: #fff; border-radius: 8px; }
-  table { width: 100%; border-collapse: collapse; font-size: 14px; }
-  th, td { padding: 8px 12px; text-align: left; border-bottom: 1px solid #e3e7ef; }
-  th { background: #eef1f7; position: sticky; top: 0; }
-  td.number, th.number { text-align: right; }
-  .note { font-size: 13px; color: #4a5672; }
-  .switch { display: flex; gap: 8px; align-items: center; margin: 8px 0 14px; font-size: 14px; }
-  .switch a { padding: 6px 14px; border-radius: 6px; border: 1px solid #b8c1d6; background: #fff; color: #1f2a44; text-decoration: none; }
-  .switch a.active { background: #3b6fd8; border-color: #3b6fd8; color: #fff; }
-  .chart-box { background: #fff; border-radius: 8px; padding: 14px; margin-bottom: 18px; }
-  .card .compare { font-size: 13px; color: #4a5672; }
-  .reasons { margin: 0; padding-left: 18px; }
-  .reasons li { margin: 1px 0; }
-  footer { max-width: 1200px; margin: 0 auto; padding: 0 24px 24px; font-size: 13px; color: #4a5672; }
-</style>
+<meta name="description" content="Grocery orders worked out from a demand forecast, with spike warnings and accuracy checked against real sales.">
+<!-- the link preview on LinkedIn and other sites (Open Graph) -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="Shelfcast: grocery orders from a demand forecast">
+<meta property="og:description" content="20.3% fewer units left over than a simple 4-week average, with as many orders covering their sales.">
+<meta property="og:image" content="{{ request.base_url }}static/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700;800&display=swap">
+<link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-<header>
-  <div class="bar">
-    <div class="brand">Shelfcast</div>
-    <nav>
+<header class="rail">
+  <div class="rail-inner">
+    <a class="brand" href="/">
+      <span class="brand-name">Shelfcast</span>
+      <span class="brand-line">Grocery orders and spike warnings from demand forecasts</span>
+    </a>
+    <nav class="tabs">
       <a href="/orders" {% if page == 'orders' %}class="active"{% endif %}>Orders</a>
       <a href="/days-at-risk" {% if page == 'days_at_risk' %}class="active"{% endif %}>Days at risk</a>
       <a href="/accuracy" {% if page == 'accuracy' %}class="active"{% endif %}>Forecast accuracy</a>
-      <a href="/docs">API docs</a>
+      <a href="/docs">API</a>
     </nav>
+    <div class="fortnight">Test fortnight: {{ fortnight }}</div>
   </div>
 </header>
 
@@ -56,7 +39,27 @@
 {% block content %}{% endblock %}
 </main>
 
-<footer>{{ footer }}</footer>
+<!-- how the numbers on these pages were made: each step of the pipeline, with one real number
+     (sources: README, docs/features.md, MLflow runs, scripts/score_models.py) -->
+<section class="build" aria-label="How this was built">
+  <h2 class="build-title">How this was built</h2>
+  <ol class="build-steps">
+    <li><b>125,497,040</b> sales rows loaded into PostgreSQL</li>
+    <li><b>18</b> dbt models with <b>49</b> data tests</li>
+    <li><b>160,737,414</b> rows in a feature table built with PySpark on Databricks</li>
+    <li>LightGBM forecaster trained on <b>113,733,891</b> rows; spike classifier explained with SHAP</li>
+    <li>Models versioned in the MLflow registry; <b>2,437,820</b> forecasts scored in batch</li>
+    <li>Served by this FastAPI app, from PostgreSQL</li>
+  </ol>
+  <p class="author">Built by <b>Mahdhi Shafraz</b>.
+  <a href="https://www.linkedin.com/in/mahdhi-shafraz/">LinkedIn</a>
+  <a href="https://github.com/MahdhiS/shelfcast">Source code on GitHub</a></p>
+</section>
+
+<footer>
+  <p>{{ footer }}</p>
+  <p>Data: Corporación Favorita grocery sales (Kaggle).</p>
+</footer>
 {% block scripts %}{% endblock %}
 </body>
 </html>

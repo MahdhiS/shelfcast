@@ -1,0 +1,599 @@
+/* Shelfcast: the look of a supermarket shelf edge.
+   One bold element per page: the yellow shelf tag at the top. Everything else stays quiet. */
+
+:root {
+  --ink: #1e2a2f;          /* slate text and the shelf rail */
+  --floor: #e9eeea;        /* page background: a cool stock-room floor */
+  --paper: #ffffff;        /* tables and panels */
+  --stripe: #f4f7f5;       /* every second table row */
+  --label: #ffd23f;        /* shelf-label yellow */
+  --label-dark: #e8b900;   /* edge of the yellow label */
+  --produce: #2f7d4f;      /* the forecast model */
+  --steel: #8e9b96;        /* the 4-week average */
+  --hot: #c2185b;          /* spikes only */
+  --muted: #55625e;        /* secondary text */
+  --line: #d3dcd7;         /* thin lines */
+  --display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  --body: 'Barlow', 'Segoe UI', sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--floor);
+  color: var(--ink);
+  font-family: var(--body);
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+a { color: var(--produce); }
+a:hover { color: var(--ink); }
+:focus-visible { outline: 3px solid var(--label); outline-offset: 2px; }
+
+/* ---------- the shelf rail (header) ---------- */
+
+.rail {
+  background: var(--ink);
+  color: #fff;
+  border-bottom: 6px solid var(--label);
+}
+
+.rail-inner {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 24px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 4px 24px;
+}
+
+.brand {
+  display: flex;
+  flex-direction: column;
+  padding: 14px 0 10px;
+  margin-right: 8px;
+  color: #fff;
+  text-decoration: none;
+}
+
+.brand-name {
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 30px;
+  line-height: 1;
+  letter-spacing: 0.01em;
+}
+
+.brand-line {
+  font-size: 13px;
+  color: #b9c6c1;
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* each page is a label hanging on the rail; the open page is the yellow one */
+.tabs a {
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 19px;
+  color: #dfe7e3;
+  text-decoration: none;
+  padding: 10px 16px 8px;
+  border-radius: 4px 4px 0 0;
+}
+
+.tabs a:hover { color: #fff; background: #2c3b41; }
+.tabs a.active { background: var(--label); color: var(--ink); }
+
+.fortnight {
+  margin-left: auto;
+  align-self: center;
+  font-size: 13px;
+  color: #dfe7e3;
+  border: 1px solid #4b5c62;
+  border-radius: 999px;
+  padding: 4px 12px;
+}
+
+/* ---------- page layout ---------- */
+
+main {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 32px 24px 16px;
+}
+
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 28px;
+  align-items: flex-start;
+  margin-bottom: 24px;
+}
+
+.page-text {
+  flex: 1 1 380px;
+  max-width: 620px;
+}
+
+h1 {
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 44px;
+  line-height: 1.05;
+  margin: 0 0 12px;
+}
+
+h2 {
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 28px;
+  margin: 36px 0 8px;
+}
+
+.question {
+  font-size: 18px;
+  margin: 0 0 16px;
+}
+
+/* ---------- the shelf tag: the one bold element ---------- */
+
+.tag {
+  flex: 0 1 420px;
+  position: relative;
+  background: var(--label);
+  border-bottom: 4px solid var(--label-dark);
+  padding: 20px 24px 16px 40px;
+  clip-path: polygon(14px 0, 100% 0, 100% 100%, 14px 100%, 0 calc(100% - 14px), 0 14px);
+  transform: rotate(-1.2deg);
+  animation: tag-drop 0.5s ease-out;
+}
+
+/* the punched hole the tag hangs from */
+.tag::before {
+  content: '';
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  margin-top: -7px;
+  border-radius: 50%;
+  background: var(--floor);
+  border: 2px solid var(--label-dark);
+}
+
+.tag-top {
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 20px;
+  line-height: 1.2;
+}
+
+.tag-sub { font-size: 14px; }
+
+.tag-big {
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 84px;
+  line-height: 0.95;
+  margin: 10px 0 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tag-big small {
+  font-size: 26px;
+  font-weight: 700;
+  margin-left: 6px;
+}
+
+.tag-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  font-size: 14px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed rgba(30, 42, 47, 0.45);
+}
+
+.tag-facts b { font-family: var(--display); font-size: 18px; }
+
+/* barcode lines along the bottom of the tag */
+.barcode {
+  height: 22px;
+  margin-top: 12px;
+  background:
+    repeating-linear-gradient(90deg, var(--ink) 0 2px, transparent 2px 5px, var(--ink) 5px 6px, transparent 6px 9px,
+                              var(--ink) 9px 12px, transparent 12px 14px, var(--ink) 14px 15px, transparent 15px 19px);
+  opacity: 0.85;
+  width: 60%;
+}
+
+@keyframes tag-drop {
+  from { transform: translateY(-14px) rotate(-4deg); opacity: 0; }
+  to { transform: rotate(-1.2deg); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tag { animation: none; }
+}
+
+/* ---------- "Behind this page": the note for reviewers ---------- */
+
+.behind {
+  background: var(--paper);
+  border: 1px dashed var(--steel);
+  border-radius: 6px;
+  padding: 10px 14px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.behind summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.behind p { margin: 8px 0 2px; max-width: 70ch; }
+
+/* ---------- pickers ---------- */
+
+.pickers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: flex-end;
+  margin-bottom: 16px;
+}
+
+.pickers label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.pickers select,
+.pickers button {
+  font: inherit;
+  font-size: 16px;
+  padding: 9px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--steel);
+  background: var(--paper);
+  color: var(--ink);
+  min-height: 44px;
+}
+
+.pickers button {
+  background: var(--ink);
+  color: #fff;
+  border-color: var(--ink);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pickers button:hover { background: #33454c; }
+
+/* ---------- tables ---------- */
+
+.table-box {
+  overflow-x: auto;
+  background: var(--paper);
+  border-radius: 6px;
+  max-height: 70vh;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+th, td {
+  padding: 9px 14px;
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  position: sticky;
+  top: 0;
+  background: var(--ink);
+  color: #fff;
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 16px;
+  white-space: nowrap;
+  z-index: 2;   /* keep the header above the yellow order tags while the table scrolls */
+}
+
+tr:nth-child(even) td { background: var(--stripe); }
+td.number, th.number { text-align: right; }
+td.quiet { color: var(--muted); }
+
+/* the order quantity: a small shelf label inside the table */
+.mini-tag {
+  display: inline-block;
+  min-width: 54px;
+  text-align: right;
+  background: var(--label);
+  border-bottom: 2px solid var(--label-dark);
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 18px;
+  padding: 0 8px;
+  clip-path: polygon(6px 0, 100% 0, 100% 100%, 6px 100%, 0 calc(100% - 6px), 0 6px);
+}
+
+/* the promotion sticker */
+.promo {
+  display: inline-block;
+  background: var(--produce);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 999px;
+  padding: 1px 10px;
+}
+
+/* ---------- notes and footer ---------- */
+
+.note {
+  font-size: 14px;
+  color: var(--muted);
+  max-width: 80ch;
+}
+
+footer {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 8px 24px 32px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+footer p { margin: 2px 0; }
+
+/* ---------- the start page ---------- */
+
+.home-head { align-items: center; margin-top: 12px; }
+.home-title { font-size: 60px; line-height: 1; }
+.tag-hero { flex-basis: 460px; }
+.tag-hero .tag-big { font-size: 104px; }
+.tag-hero .tag-big small { display: block; margin-left: 0; font-size: 30px; }
+.tag-result .tag-big small { display: block; margin-left: 0; }
+
+/* three smaller labels on a shelf: one per page */
+.shelf {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 22px;
+  padding: 28px 0 22px;
+  border-bottom: 10px solid var(--ink);
+  margin-bottom: 8px;
+}
+
+.small-tag {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--paper);
+  border-top: 8px solid var(--label);
+  padding: 16px 18px 18px;
+  color: var(--ink);
+  text-decoration: none;
+  box-shadow: 0 2px 0 var(--line);
+}
+
+.small-tag:nth-child(1) { transform: rotate(-0.8deg); }
+.small-tag:nth-child(2) { transform: rotate(0.6deg); }
+.small-tag:nth-child(3) { transform: rotate(-0.4deg); }
+.small-tag:hover { background: var(--label); color: var(--ink); }
+
+.small-tag-number { font-family: var(--display); font-weight: 800; font-size: 44px; line-height: 1; }
+.small-tag-name { font-family: var(--display); font-weight: 700; font-size: 22px; }
+.small-tag-text { font-size: 14px; color: var(--muted); }
+.small-tag:hover .small-tag-text { color: var(--ink); }
+
+/* ---------- the receipt for one order ---------- */
+
+.hint { margin: 0 0 10px; font-size: 14px; color: var(--muted); align-self: center; }
+
+button.mini-tag { border: 0; color: var(--ink); cursor: pointer; }
+button.mini-tag:hover { background: var(--ink); color: var(--label); }
+
+/* a till receipt is printed in a fixed-width font, so the receipt uses one */
+.receipt {
+  width: min(440px, 92vw);
+  border: 0;
+  padding: 22px 22px 28px;
+  background: #fffef8;
+  color: var(--ink);
+  font-family: 'Courier New', Courier, monospace;
+  font-size: 14px;
+  box-shadow: 0 10px 30px rgba(30, 42, 47, 0.35);
+  /* the torn bottom edge of a receipt */
+  -webkit-mask: linear-gradient(#000 0 0) top / 100% calc(100% - 10px) no-repeat,
+                conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / 16px 10px repeat-x;
+  mask: linear-gradient(#000 0 0) top / 100% calc(100% - 10px) no-repeat,
+        conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / 16px 10px repeat-x;
+}
+
+.receipt::backdrop { background: rgba(30, 42, 47, 0.55); }
+.receipt-shop { text-align: center; font-weight: 700; margin: 0 0 4px; }
+.receipt-title { text-align: center; font-size: 16px; font-weight: 700; margin: 0; }
+.receipt-small { font-size: 12px; text-align: center; margin: 4px 0 0; }
+
+.receipt dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px 12px;
+  margin: 14px 0 0;
+  padding: 12px 0;
+  border-top: 1px dashed var(--ink);
+  border-bottom: 1px dashed var(--ink);
+}
+
+.receipt dt { margin: 0; }
+.receipt dd { margin: 0; text-align: right; font-weight: 700; }
+
+.receipt-total {
+  display: flex;
+  justify-content: space-between;
+  font-size: 20px;
+  font-weight: 700;
+  margin: 10px 0 6px;
+}
+
+.receipt-close {
+  display: block;
+  margin: 16px auto 0;
+  font: inherit;
+  font-weight: 700;
+  padding: 8px 22px;
+  min-height: 44px;
+  border: 1px solid var(--ink);
+  background: var(--label);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+/* ---------- days at risk ---------- */
+
+.tag-hot { background: #ffe3ee; border-bottom-color: var(--hot); }
+.tag-hot .tag-big { color: var(--hot); }
+.tag-hot::before { border-color: var(--hot); }
+
+.nowrap { white-space: nowrap; }
+
+/* the chance of a spike, as a short bar in the "hot item" colour */
+progress.chance {
+  width: 70px;
+  height: 10px;
+  vertical-align: middle;
+  -webkit-appearance: none;
+  appearance: none;
+  border: 0;
+  background: #f1d4df;
+}
+progress.chance::-webkit-progress-bar { background: #f1d4df; }
+progress.chance::-webkit-progress-value { background: var(--hot); }
+progress.chance::-moz-progress-bar { background: var(--hot); }
+
+.reasons { margin: 0; padding-left: 18px; }
+.reasons li { margin: 1px 0; cursor: help; }
+
+.empty {
+  background: var(--paper);
+  border-radius: 6px;
+  padding: 18px;
+  font-size: 16px;
+}
+
+/* ---------- accuracy ---------- */
+
+/* the rubber stamp on the result tag */
+.stamp {
+  position: absolute;
+  right: 18px;
+  bottom: 18px;
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 22px;
+  color: var(--produce);
+  border: 3px solid var(--produce);
+  border-radius: 4px;
+  padding: 0 10px;
+  transform: rotate(-8deg);
+}
+
+.scores { max-width: 760px; margin-bottom: 8px; }
+
+.switch { display: flex; gap: 8px; align-items: center; margin: 8px 0 14px; font-size: 15px; }
+.switch a {
+  padding: 8px 16px;
+  border-radius: 6px;
+  border: 1px solid var(--steel);
+  background: var(--paper);
+  color: var(--ink);
+  text-decoration: none;
+  font-weight: 600;
+}
+.switch a.active { background: var(--ink); border-color: var(--ink); color: #fff; }
+
+.chart-box { background: var(--paper); border-radius: 6px; padding: 14px; margin-bottom: 18px; }
+
+/* ---------- how this was built ---------- */
+
+.build {
+  max-width: 1152px;
+  margin: 36px auto 0;
+  padding: 24px;
+  border-top: 6px solid var(--label);
+  background: var(--ink);
+  color: #dfe7e3;
+}
+
+.build-title { color: #fff; margin: 0 0 14px; }
+
+/* the pipeline really is a sequence, so its steps are numbered and joined */
+.build-steps {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+  font-size: 14px;
+}
+
+.build-steps li {
+  counter-increment: step;
+  border-top: 2px solid #4b5c62;
+  padding-top: 8px;
+}
+
+.build-steps li::before {
+  content: counter(step);
+  display: block;
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 22px;
+  color: var(--label);
+}
+
+.build-steps b { color: #fff; }
+.author { margin: 18px 0 0; font-size: 15px; }
+.author b { color: #fff; }
+.author a { color: var(--label); margin-left: 12px; }
+.author a:hover { color: #fff; }
+
+/* ---------- small screens ---------- */
+
+@media (max-width: 900px) {
+  .shelf { grid-template-columns: 1fr; }
+  .build-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .small-tag:nth-child(n) { transform: none; }
+}
+
+@media (max-width: 640px) {
+  h1 { font-size: 34px; }
+  .home-title { font-size: 42px; }
+  .tag-hero .tag-big { font-size: 76px; }
+  .tag { transform: none; animation: none; flex-basis: 100%; }
+  .tag-big { font-size: 64px; }
+  .fortnight { margin-left: 0; }
+}

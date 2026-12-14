@@ -1,10 +1,34 @@
 {% extends 'base.html' %}
 
-{% block title %}Orders, store {{ store }}: Shelfcast{% endblock %}
+{% block title %}Two-week orders, store {{ store }}: Shelfcast{% endblock %}
 
 {% block content %}
-<h1>Orders for store {{ store }}, {{ city }}</h1>
-<p class="lead">Placed on the forecast date, {{ forecast_date }}. Each order covers the 14 days from {{ first_day }} to {{ last_day }}.</p>
+<div class="page-head">
+  <div class="page-text">
+    <h1>Two-week orders: store {{ store }}, {{ city }}</h1>
+    <p class="question">How many units of each item should this store order for {{ fortnight }}?
+    Each row is one order, placed on {{ order_day }}, to cover those two weeks.</p>
+    <details class="behind" open>
+      <summary>Behind this page</summary>
+      <p>Each order is the model's forecast for the 14 days (LightGBM), plus a safety margin (safety stock).
+      The margin depends on how much the item sells and whether it has a promotion, and it was chosen on past periods
+      so that 9 in 10 orders cover what sells. For the smallest sellers without a promotion, a simple 4-week average
+      forecasts better, so their orders start from that instead.</p>
+    </details>
+  </div>
+
+  <div class="tag">
+    <div class="tag-top">Store {{ store }}, {{ city }}</div>
+    <div class="tag-sub">Orders for {{ fortnight }}{% if family != 'all' %}, {{ family }}{% endif %}</div>
+    <div class="tag-big">{{ summary.units }}<small>units</small></div>
+    <div class="tag-facts">
+      <span><b>{{ summary.orders }}</b> items to order</span>
+      <span><b>{{ summary.from_model }}</b> based on the forecast model</span>
+      <span><b>{{ summary.from_baseline }}</b> based on the 4-week average</span>
+    </div>
+    <div class="barcode" aria-hidden="true"></div>
+  </div>
+</div>
 
 <form class="pickers" method="get" action="/orders">
   <label>Store
@@ -23,44 +47,100 @@
     </select>
   </label>
   <button type="submit">Show orders</button>
+  <p class="hint">Click an order to see how it was worked out.</p>
 </form>
-
-<div class="cards">
-  <div class="card"><div class="label">Orders</div><div class="value">{{ summary.orders }}</div></div>
-  <div class="card"><div class="label">Units to order</div><div class="value">{{ summary.units }}</div></div>
-  <div class="card"><div class="label">Start from the model</div><div class="value">{{ summary.from_model }}</div></div>
-  <div class="card"><div class="label">Start from the 4-week average</div><div class="value">{{ summary.from_baseline }}</div></div>
-</div>
 
 <div class="table-box">
 <table>
   <tr>
     <th>Item</th>
     <th>Family</th>
-    <th>Class</th>
-    <th>Promotion in the 14 days</th>
-    <th class="number">14-day forecast</th>
-    <th>Starts from</th>
-    <th class="number">Extra stock</th>
+    <th>Promotion planned</th>
+    <th class="number">Expected sales, 2 weeks</th>
+    <th>Based on</th>
+    <th class="number">Safety margin</th>
     <th class="number">Order (units)</th>
   </tr>
   {% for row in orders %}
   <tr>
     <td>{{ row.item_nbr }}</td>
     <td>{{ row.family }}</td>
-    <td>{{ row.item_class }}</td>
-    <td>{{ row.promotion }}</td>
+    <td>{% if row.has_promotion %}<span class="promo">Promo</span>{% else %}<span class="quiet">No</span>{% endif %}</td>
     <td class="number">{{ row.forecast_total }}</td>
-    <td>{{ row.starting_from }}</td>
-    <td class="number">{{ '%.2f' | format(row.extra_stock_percent) }}%</td>
-    <td class="number"><b>{{ '{:,}'.format(row.order_units) }}</b></td>
+    <td {% if row.starting_from == 'baseline' %}class="quiet"{% endif %}>{{ row.based_on }}</td>
+    <td class="number">+{{ '%.2f' | format(row.extra_stock_percent) }}%</td>
+    <td class="number">
+      <button type="button" class="mini-tag"
+        data-item="{{ row.item_nbr }}"
+        data-family="{{ row.family }}"
+        data-daily="{{ row.average_sales_last_28_days }}"
+        data-size="{{ row.size_group }}"
+        data-promo="{% if row.has_promotion %}yes{% else %}no{% endif %}"
+        data-based="{{ row.based_on }}"
+        data-start="{{ row.starting_forecast }}"
+        data-other="{{ row.other_forecast }}"
+        data-margin="{{ '%.2f' | format(row.extra_stock_percent) }}"
+        data-before="{{ row.before_rounding }}"
+        data-order="{{ '{:,}'.format(row.order_units) }}"
+        aria-label="How the order for item {{ row.item_nbr }} was worked out">{{ '{:,}'.format(row.order_units) }}</button>
+    </td>
   </tr>
   {% endfor %}
 </table>
 </div>
 
-<p class="note">How an order is made: the 14-day forecast x (1 + the extra stock), rounded up to whole units.
-The extra stock depends on how much the item usually sells and whether it has a promotion.
-The smallest sellers without a promotion start from the 4-week average, which forecasts them better than the model.
-The data has no product names, so items are shown by number, family and class.</p>
+<p class="note">Example: expected sales of 168.4 units + a 31.92% safety margin = 222.2, rounded up to an order of 223.
+The data has no product names or stock levels, so items are shown by number and family, and orders do not subtract stock already on the shelf.</p>
+
+<!-- the receipt for one order: filled by the script below when an order is clicked -->
+<dialog id="receipt" class="receipt" aria-labelledby="receipt-title">
+  <p class="receipt-shop">Shelfcast order slip</p>
+  <p class="receipt-title" id="receipt-title"></p>
+  <p class="receipt-small">Store {{ store }}, {{ city }}. For {{ fortnight }}.</p>
+  <dl>
+    <dt>Sells a day</dt><dd id="receipt-daily"></dd>
+    <dt>Size group</dt><dd id="receipt-size"></dd>
+    <dt>Promotion</dt><dd id="receipt-promo"></dd>
+    <dt>Based on</dt><dd id="receipt-based"></dd>
+    <dt>Expected, 2 weeks</dt><dd id="receipt-start"></dd>
+    <dt id="receipt-other-name"></dt><dd id="receipt-other"></dd>
+    <dt>Safety margin</dt><dd id="receipt-margin"></dd>
+    <dt id="receipt-sum"></dt><dd id="receipt-before"></dd>
+  </dl>
+  <p class="receipt-total"><span>Order</span><span id="receipt-order"></span></p>
+  <p class="receipt-small">The safety margin is set so that 9 in 10 orders cover what sells, for items of the same size group
+  and promotion plan. Rounded up to whole units.</p>
+  <form method="dialog"><button class="receipt-close">Close</button></form>
+</dialog>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // Opens the receipt for the order that was clicked, filled from that order's data- attributes.
+  const receipt = document.getElementById('receipt');
+
+  function fill(id, words) {
+    document.getElementById(id).textContent = words;
+  }
+
+  for (const button of document.querySelectorAll('.mini-tag')) {
+    button.addEventListener('click', function () {
+      const order = button.dataset;
+      const otherMethod = order.based === 'Forecast model' ? '4-week average' : 'Forecast model';
+      fill('receipt-title', 'Item ' + order.item + ', ' + order.family);
+      fill('receipt-daily', order.daily + ' units');
+      fill('receipt-size', order.size + ' of 9 (1 = smallest)');
+      fill('receipt-promo', order.promo);
+      fill('receipt-based', order.based.toLowerCase());
+      fill('receipt-start', order.start + ' units');
+      fill('receipt-other-name', otherMethod + ' said');
+      fill('receipt-other', order.other + ' units');
+      fill('receipt-margin', '+' + order.margin + '%');
+      fill('receipt-sum', order.start + ' + ' + order.margin + '%');
+      fill('receipt-before', '= ' + order.before);
+      fill('receipt-order', order.order + ' units');
+      receipt.showModal();
+    });
+  }
+</script>
 {% endblock %}

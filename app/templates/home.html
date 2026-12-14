@@ -1,32 +1,40 @@
-<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<title>Shelfcast</title>
-</head>
-<body>
-<h1>Shelfcast is running</h1>
-<p>The app can read the serving tables. These are the scoring runs it found:</p>
+{% extends 'base.html' %}
 
-<table border="1" cellpadding="6">
-  <tr>
-    <th>Run</th>
-    <th>Model</th>
-    <th>Version</th>
-    <th>Forecast date</th>
-    <th>Scored at</th>
-  </tr>
-  {% for run in runs %}
-  <tr>
-    <td>{{ run.scoring_run_id }}</td>
-    <td>{{ run.model_name }}</td>
-    <td>{{ run.model_version }}</td>
-    <td>{{ run.forecast_date }}</td>
-    <td>{{ run.scored_at }}</td>
-  </tr>
-  {% endfor %}
-</table>
+{% block title %}Shelfcast: grocery orders from a demand forecast{% endblock %}
 
-<p>The API and its addresses: <a href="/docs">/docs</a></p>
-</body>
-</html>
+{% block content %}
+<div class="page-head home-head">
+  <div class="page-text">
+    <h1 class="home-title">Grocery orders, worked out from a demand forecast</h1>
+    <p class="question">Shelfcast forecasts the next two weeks of sales for every item in {{ stores }} supermarkets in Ecuador,
+    turns each forecast into an order, and warns about days when an item could suddenly sell far more than usual.</p>
+    <p class="question">Tested on a fortnight the models never saw: {{ fortnight }}.</p>
+  </div>
+
+  <div class="tag tag-hero">
+    <div class="tag-top">The result</div>
+    <div class="tag-big">{{ fewer_left_over }}%<small>fewer units left over</small></div>
+    <div class="tag-sub">than orders from a simple 4-week average, with as many orders covering their sales
+    ({{ model_covered }}% against {{ baseline_covered }}%).</div>
+    <div class="barcode" aria-hidden="true"></div>
+  </div>
+</div>
+
+<div class="shelf">
+  <a class="small-tag" href="/orders">
+    <span class="small-tag-number">{{ orders }}</span>
+    <span class="small-tag-name">Two-week orders</span>
+    <span class="small-tag-text">How much each store should order, item by item, and how each order was worked out.</span>
+  </a>
+  <a class="small-tag" href="/days-at-risk">
+    <span class="small-tag-number">{{ flagged_days }}</span>
+    <span class="small-tag-name">Days at risk</span>
+    <span class="small-tag-text">Days when an item could sell out, with the reasons the model gives.</span>
+  </a>
+  <a class="small-tag" href="/accuracy">
+    <span class="small-tag-number">{{ model_wape_order }}%</span>
+    <span class="small-tag-name">Forecast accuracy</span>
+    <span class="small-tag-text">Error per two-week order ({{ model_wape_day }}% per day), checked against what really sold.</span>
+  </a>
+</div>
+{% endblock %}

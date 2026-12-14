@@ -21,18 +21,24 @@ def test_every_classifier_input_has_a_sentence():
 
 
 def test_same_weekday_sales():
-    assert reason_in_words('sales_14_days_before', '0.0') == 'Sold 0 units on the same weekday 2 weeks before'
-    assert reason_in_words('sales_364_days_before', '12.5') == 'Sold 12.5 units on the same weekday a year before (52 weeks)'
+    assert reason_in_words('sales_14_days_before', '0.0') == 'Sold 0 units on the same weekday 2 weeks earlier'
+    assert reason_in_words('sales_364_days_before', '12.5') == 'Sold 12.5 units on the same weekday a year earlier (52 weeks)'
 
 
 def test_empty_values():
-    assert reason_in_words('sales_364_days_before', 'empty') == 'No sales record on the same weekday a year before (52 weeks)'
-    assert reason_in_words('average_sales_14_to_41_days_before', 'nan') == 'No sales record in the 4 weeks from 14 to 41 days before'
+    assert reason_in_words('sales_364_days_before', 'empty') == 'No sales record on the same weekday a year earlier (52 weeks)'
+    assert reason_in_words('average_sales_14_to_41_days_before', 'nan') == \
+        'Usual sales level: no sales record (the 4 weeks before the last 2)'
 
 
 def test_average_sales_rounded_to_one_decimal():
     assert reason_in_words('average_sales_14_to_41_days_before', '2.4285714') == \
-        'Sold about 2.4 units a day in the 4 weeks from 14 to 41 days before'
+        'Usual sales level: about 2.4 units a day (the 4 weeks before the last 2)'
+
+
+def test_big_numbers_get_a_thousands_separator():
+    assert reason_in_words('store_transactions_14_days_before', '1250.0') == \
+        'Customer visits to the store 2 weeks earlier: 1,250 receipts'
 
 
 def test_calendar():
@@ -49,8 +55,9 @@ def test_flags_on_and_off():
 
 
 def test_names_and_codes():
-    assert reason_in_words('item_nbr', '103665.0') == 'This item (item 103665)'
-    assert reason_in_words('family', 'dairy') == 'This family (dairy)'
+    assert reason_in_words('item_nbr', '103665.0') == 'The item itself (its own sales history)'
+    assert reason_in_words('family', 'dairy') == 'The product family (dairy)'
+    assert reason_in_words('item_class', '2124') == "The item's product class"
 
 
 def test_unknown_input_is_shown_as_it_is():
