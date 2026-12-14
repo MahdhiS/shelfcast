@@ -1,10 +1,16 @@
 # Shelfcast
 
-**Grocery demand forecasting and replenishment system** built on 125 million rows of real supermarket sales.
+**Shelfcast forecasts the next two weeks of sales for every item in 54 supermarkets, turns each forecast into an order, and warns about days when an item could suddenly sell far more than usual.** Built on 125 million rows of real sales from Corporación Favorita, a grocery chain in Ecuador.
 
-Shelfcast predicts how many units of each product each store will sell over the next 14 days, recommends order quantities, explains unusual demand, and tracks forecast accuracy over time.
+![The Shelfcast app: start page](docs/images/app_start_page.png)
 
-> **Status:** in progress. Data engineering, exploratory analysis, the Power BI sales report, the baselines and the feature table are done. Next: the forecasting models. Results will appear here as they are produced.
+**Results on a two-week test window that no earlier choice used** (forecast date 1 August 2017):
+
+- **Orders:** orders built from the forecasts leave **20.3% fewer units on the shelf** than orders built the same way from a 4-week average (51.52% against 64.64% of the units sold), with about the same share of orders covered (93.74% against 93.64%).
+- **Forecast:** an error of **54.41%** per item, per store, per day, against 62.15% for the 4-week average. Over the 14 days a store orders for, the error is **27.21%** against 31.61%.
+- **Spike warnings:** **37%** of the days the classifier flags are real sales spikes, against 8% for a simple promotion rule and 1.6% for a random guess.
+
+> **Status:** the pipeline and the app are finished and tested on PostgreSQL. Next: Docker, CI on GitHub Actions and a live demo.
 
 **Data engineering highlights**
 
@@ -24,6 +30,21 @@ Each question starts with a hypothesis and ends with a decision for the forecast
 - **Promotions:** the median product in a store sells 30% more on promotion days.
 - **The 2016 earthquake:** sales per item rose 42% more than in the same week of 2015, for one week (difference-in-differences).
 - **Tested and left out:** oil prices, local holidays and weather change sales by little or nothing. Drinks and frozen foods move 1% to 3% with temperature, too little to need weather forecasts.
+
+**Modelling highlights** ([results](#results))
+
+- **A ladder of models:** two baselines, then Ridge, then LightGBM. Each step changes one thing, so each gain has one cause. Every choice was made on 4 validation folds split by time, and the test window was scored once.
+- **Final forecaster:** LightGBM with a Tweedie objective and 19 features, tuned with Optuna and trained on every series (113,733,891 rows) on Kaggle, because training needed 28.9 GB of memory.
+- **Honest error analysis:** even a perfect forecast would score 27.56% on these days, because one item's daily sales go up and down by chance. The model beats the 4-week average in all 54 stores and 22 cities ([notebook](notebooks/07_model_analysis.ipynb)).
+- **Spike classifier with SHAP:** a LightGBM classifier gives every day a probability of a spike, and SHAP gives the top 3 reasons for each flagged day ([notebook](notebooks/08_spike_classifier.ipynb)).
+- **Orders:** the forecast plus a safety margin for each of 18 groups (9 sales sizes, with or without a planned promotion), set so that 9 in 10 orders cover their sales ([notebook](notebooks/09_order_quantities.ipynb)).
+
+**MLOps and app highlights** ([pipeline](#how-the-pipeline-runs), [app](#the-app))
+
+- **Model registry:** both final models are versioned in the MLflow model registry, and each version links back to the run, settings and test score that made it.
+- **Batch scoring:** a script loads the registered models and writes 2,437,820 forecasts, 13,490 flagged days and 40,470 reasons to a PostgreSQL serving schema. It reproduces the test scores from Kaggle exactly.
+- **Independent review:** a review step reads the real sales from the warehouse, not from the files the models used, and all 11 of its checks match the notebook results.
+- **FastAPI app:** pages for people and a JSON API for other systems, with every number traceable to a model version. 26 unit tests.
 
 **Business report highlights** ([details](#business-report-power-bi))
 
@@ -58,10 +79,13 @@ flowchart TD
     A --> K[PySpark load on Databricks: shelfcast.raw]
     K --> L[Same dbt project on Databricks: marts + tests]
     L --> M[PySpark feature table: 160M rows]
-    M --> Q[Baselines: the score to beat]
-    M --> E[Models: K-means clusters, LightGBM forecast, spike classifier + SHAP]
-    E --> F[MLflow experiment tracking]
-    F --> G[FastAPI service + dashboard]
+    M --> E[Baselines, Ridge, LightGBM forecast, spike classifier + SHAP]
+    E --> F[MLflow: experiments + model registry]
+    F --> S[Batch scoring, orders, days at risk]
+    S --> T[(PostgreSQL: serving)]
+    D --> R[Review: real sales from the warehouse]
+    R --> T
+    T --> G[FastAPI app: pages + JSON API]
 ```
 
 | Layer | Tools |
@@ -69,11 +93,12 @@ flowchart TD
 | Ingestion | Python, pandas, psycopg2 (PostgreSQL `COPY`), requests (Open-Meteo APIs), PySpark on Databricks |
 | Warehouse | PostgreSQL and Databricks (Delta tables), dbt Core (with data tests and docs) |
 | Feature engineering | PySpark on Databricks |
-| Modelling | scikit-learn (K-means), LightGBM, SHAP |
-| Tracking | MLflow |
-| Serving | FastAPI, Jinja2, Chart.js |
+| Modelling | scikit-learn (Ridge, logistic regression), LightGBM, Optuna, SHAP; final training on Kaggle |
+| Tracking and registry | MLflow |
+| Serving | PostgreSQL serving schema, FastAPI, Jinja2, Chart.js |
 | Reporting | Power BI Desktop (Import mode, DAX, row-level security) |
-| Production (planned) | Docker, GitHub Actions, Databricks Jobs |
+| Testing | pytest (unit tests), dbt data tests, checks inside every script |
+| Production (next) | Docker, GitHub Actions, a hosted demo |
 
 ## Warehouse
 
@@ -122,7 +147,7 @@ A Power BI report for managers, built on the dbt marts: 3 pages, DAX measures ch
 
 The models need one row for every series (one item in one store) on every day the store was open, with the sales 14, 21, 28 and 364 days earlier. Built from the 125 million sales rows, that is 192,412,080 rows before the closed days and the days before 2014-04-01 are removed.
 
-**Why Databricks:** a timing test in PostgreSQL, on a 10% sample, estimated about 76 minutes for the full table, and more sort memory did not help. So this one step runs with PySpark on Databricks, which splits the work across many workers. The rest of the project (warehouse, analysis, Power BI) stays on PostgreSQL. The baselines read a small export of the feature table on a laptop.
+**Why Databricks:** a timing test in PostgreSQL, on a 10% sample, estimated about 76 minutes for the full table, and more sort memory did not help. So this one step runs with PySpark on Databricks, which splits the work across many workers. The rest of the project (warehouse, analysis, Power BI) stays on PostgreSQL. The models read exports of the feature table on a laptop and on Kaggle.
 
 **The Databricks pipeline** (catalog shelfcast):
 
@@ -130,7 +155,7 @@ The models need one row for every series (one item in one store) on every day th
 1. databricks/01_load_raw.ipynb                raw files          -> shelfcast.raw.*         the raw tables; row counts match PostgreSQL
 2. dbt build --target databricks               shelfcast.raw      -> shelfcast.analytics_*   the same dbt project: 18 models, 49 tests
 3. databricks/02_build_features.ipynb          the marts          -> shelfcast.features.daily_sales_features
-4. databricks/03_export_modelling_data.ipynb   the feature table  -> a 23 MB file with the days the baselines need
+4. databricks/03_export_modelling_data.ipynb   the feature table  -> the files the models read (samples, test window, spike labels)
 ```
 
 **The table:** 160,737,414 rows and 35 columns, from 2014-04-01 to 2017-08-15. Every input is known 14 days before its day, because the models forecast 14 days ahead. Every column, its basis and the columns left out on purpose are in [features.md](docs/features.md).
@@ -143,18 +168,108 @@ The table lives on Databricks, not in this repo. The three steps above rebuild i
 
 ## Results
 
-**How every forecast is scored** ([evaluation](docs/evaluation.md)): 4 validation folds and 1 test window, each a forecast date and the 14 days after it, split by time. Every forecast is scored on the same 11,819,317 rows from the feature table. WAPE is the total error as a percent of total sales (lower is better); bias above 0 means forecasting too much.
+**How every forecast is scored** ([evaluation](docs/evaluation.md)): 4 validation folds and 1 test window, each a forecast date and the 14 days after it, split by time. Every choice was made on the folds; the test window (forecast date 2017-08-01) was scored once, at the end. WAPE is the total error as a percent of total sales (lower is better); bias above 0 means forecasting too much.
 
-**Baselines** ([notebook](notebooks/03_baselines.ipynb)):
+**The model ladder** (4 validation folds, 10% sample of the series):
 
-| Baseline | WAPE, average of 4 folds | WAPE, test window | Bias, December fold |
-|---|---|---|---|
-| Last week (same weekday) | 68.7% | 74.4% | -21.0% |
-| 4-week average (same weekday) | 61.2% | 62.1% | -21.2% |
+| Step | WAPE | Bias |
+|---|---|---|
+| 4-week average, same weekday ([notebook](notebooks/03_baselines.ipynb)) | 61.0% | -4.1% |
+| Ridge, core features + store and item ([notebook](notebooks/04_ridge.ipynb)) | 57.6% | -26.9% |
+| LightGBM, Tweedie objective, 19 features, tuned ([notebook](notebooks/05_lightgbm.ipynb)) | 53.26% | -3.57% |
 
-The 4-week average is the score every model must beat. Both baselines forecast December about a fifth too low.
+The Tweedie objective fixed the forecasts that were too low in total (bias -24.72% with a log1p target, +0.20% with Tweedie).
 
-*Coming next:* Ridge and LightGBM forecast accuracy against these baselines, per-family accuracy, spike-classifier precision and recall, and a link to the live demo.
+**The final forecaster on the test window** (2,437,820 rows; [notebook](notebooks/06_final_models.ipynb), [Kaggle run](kaggle/01_final_model_all_series.ipynb)):
+
+| Level | Final model | 4-week average |
+|---|---|---|
+| One item, one store, one day | 54.41% | 62.15% |
+| One item, one store, 14-day total (what an order needs) | 27.21% | 31.61% |
+| One family, one store, one day | 13.07% | 17.49% |
+
+**How to read the 54.41%** ([analysis](notebooks/07_model_analysis.ipynb)):
+
+- **It is the hardest level to forecast.** Even a perfect forecast would score 27.56% on these days (the noise floor), because one item's daily sales go up and down by chance.
+- **The error depends on size:** 200.14% for the smallest sellers, 42.08% for the largest, who sell 53% of the units. For the smallest sellers, the orders use the 4-week average.
+- **The model wins almost everywhere:** in all 54 stores, all 22 cities and 28 of 33 families. The groups where the 4-week average wins sell 1.89% of the units or less.
+- **What drives it (SHAP):** recent sales first, then the item and the store, then the weekday, promotions and the day of the month.
+
+**The spike classifier** ([notebook](notebooks/08_spike_classifier.ipynb), [Kaggle run](kaggle/02_final_spike_classifier.ipynb)). A spike is a day that sells more than 3 times its normal sales and more than 10 units. Spikes are 1.65% of days but hold 8.91% of the units sold. On the test window:
+
+| Method | Share of flags that are real spikes (precision) | Share of spikes flagged (recall) |
+|---|---|---|
+| Random guess | 1.57% | |
+| Rule: flag every promotion day | 7.58% | 29.50% |
+| LightGBM classifier, threshold 0.2687 | **37.26%** | 13.16% |
+
+Most spikes are still not flagged, and 6 in 10 flags are false alarms. So the flags do not change the orders: the app shows each flagged day with its probability and its top 3 reasons, and the store manager decides.
+
+**The orders** ([notebook](notebooks/09_order_quantities.ipynb)). Each order is the 14-day forecast plus the safety margin of its group, rounded up. The margins were set on the validation folds; on the test, the same recipe was applied to the 4-week average, and both were compared on the same 173,069 orders:
+
+| | Orders from the model | Orders from the 4-week average |
+|---|---|---|
+| Orders that covered their sales | 93.74% | 93.64% |
+| Units short (% of units sold) | 4.46% | 4.71% |
+| Units left over (% of units sold) | 51.52% | 64.64% |
+
+Covering 9 in 10 orders costs stock, so the units left over mean little on their own. What matters is the comparison: 20.3% fewer units left over, with fewer units short.
+
+## How the pipeline runs
+
+The models were trained once. The scripts below then run them the way a store chain would every week: score, build the orders, and two weeks later check them against what really sold. The data ends on 2017-08-15, so here they run once, for the forecast date 2017-08-01.
+
+```
+scripts/register_models.py     the two final models -> MLflow model registry (version 1, alias champion)
+scripts/score_models.py        registry -> serving.forecasts, serving.spike_risk, serving.spike_reasons (top 3 SHAP reasons)
+scripts/build_orders.py        forecasts -> serving.orders and serving.days_at_risk (uses only what is known on the forecast date)
+        ... two weeks pass ...
+scripts/evaluate_forecasts.py  real sales from the warehouse -> serving.accuracy
+app/main.py                    serving schema -> pages and JSON API (reads only, never runs a model)
+```
+
+- **Every prediction is labelled** with the model name and version that made it (`serving.scoring_runs`), so any number in the app can be traced to a model.
+- **Checks inside the scripts:** batch scoring reproduces the Kaggle test scores (WAPE 54.41, bias 3.32, precision 0.3726), and the review step reproduces 11 numbers from notebooks 07 and 09. A script stops if a check fails.
+- **Safe to run again:** each script replaces its earlier results inside one transaction.
+- **Self-contained serving layer:** the app reads only the `serving` schema, so an online database needs only these small tables, not the 125-million-row warehouse.
+
+Results of the run: 2,437,820 forecasts; 13,490 flagged days with 40,470 reasons; 174,130 orders (139,614 from the model, 34,516 from the 4-week average for the smallest sellers without a promotion).
+
+## The app
+
+A FastAPI app with pages for people and a JSON API for other systems. Each page answers one question. A plain answer comes first, for a store manager; a "Behind this page" box names the methods, for a reviewer.
+
+**Orders: how many units of each item should this store order for 2 to 15 August?** Click any order to see the recipe behind it.
+
+![Orders page with an order slip](docs/images/app_orders_receipt.png)
+
+**Days at risk: on which days might an item sell far more than usual?** Each flagged day shows its probability, the size a spike would need, and the model's top 3 reasons in plain words.
+
+![Days at risk page](docs/images/app_days_at_risk.png)
+
+**Forecast accuracy: can these orders be trusted?** The scores from the review step, overall and by store or family, next to the 4-week average.
+
+![Forecast accuracy page](docs/images/app_accuracy.png)
+
+![Average error per day for all 54 stores](docs/images/app_accuracy_by_store.png)
+
+**JSON API** (listed with a "Try it out" button on `/docs`):
+
+| Address | Inputs | What comes back |
+|---|---|---|
+| `/api/orders` | `store` (required), `family` | The scoring run, and every order with its raw numbers |
+| `/api/days-at-risk` | `store` (required), `family` | The scoring run, and each flagged day with its reasons (input, value, push) |
+| `/api/accuracy` | `breakdown` (`store` or `family`) | The overall scores and one row per store or family |
+
+Each page and its API address use the same loading function, so they always show the same numbers.
+
+## Left out on purpose
+
+- **Databricks Job:** Jobs automate pipelines that repeat because new data arrives. This dataset is fixed, so a Job would only rebuild identical tables. It would be the first thing to add if the data started growing.
+- **Product clustering (K-means):** notebook 07 already splits the results by demand type and sales size, a rule-based segmentation, so clusters would add little to the forecasts or the orders.
+- **A Power BI forecast accuracy page:** the app's accuracy page shows the same scores.
+- **Accuracy by day ahead:** every input is at least 14 days old, so the error by day ahead mostly shows the weekday pattern.
+- **Spike flags inside the orders:** with 37% precision, the flags are shown to the manager instead of changing orders automatically.
 
 ## Progress
 
@@ -169,36 +284,50 @@ The 4-week average is the score every model must beat. Both baselines forecast D
 - [x] Feature table on Databricks with PySpark, 160,737,414 rows, leakage-checked ([notebook](databricks/02_build_features.ipynb), [columns](docs/features.md))
 - [x] Evaluation design: 5 windows split by time, WAPE, MAE and bias, with unit tests ([evaluation](docs/evaluation.md))
 - [x] Two baselines built from the feature table: the score every model must beat ([notebook](notebooks/03_baselines.ipynb))
-- [ ] Ridge and LightGBM forecast, tracked in MLflow
-- [ ] Product clustering, spike classifier with SHAP, order quantities
-- [ ] FastAPI service and monitoring dashboard
+- [x] Ridge and LightGBM forecasts, tracked in MLflow ([Ridge](notebooks/04_ridge.ipynb), [LightGBM](notebooks/05_lightgbm.ipynb))
+- [x] Final forecaster trained on every series on Kaggle, scored once on the test window ([notebook](notebooks/06_final_models.ipynb))
+- [x] Error analysis and SHAP ([notebook](notebooks/07_model_analysis.ipynb))
+- [x] Spike classifier with SHAP ([notebook](notebooks/08_spike_classifier.ipynb))
+- [x] Order quantities ([notebook](notebooks/09_order_quantities.ipynb))
 - [x] Power BI report for managers: sales overview, stores and store detail, with row-level security
-- [ ] Power BI forecast accuracy page
-- [ ] Databricks Job, Docker, CI, live demo
+- [x] MLflow model registry, batch scoring, orders and review into a PostgreSQL serving schema
+- [x] FastAPI app: orders, days at risk, forecast accuracy and a JSON API
+- [ ] Docker, CI on GitHub Actions, live demo
 
 ## Repo layout
 
 ```
 shelfcast/
-├── data/raw/            # Kaggle CSVs (not in git)
+├── app/                 # the FastAPI app
+│   ├── main.py              # routes: the pages and the JSON API
+│   ├── templates/           # the HTML pages (Jinja2)
+│   └── static/              # style sheet and link preview image
+├── data/                # raw CSVs and processed files (not in git)
 ├── databricks/          # notebooks that run on Databricks, in run order
 │   ├── 01_load_raw.ipynb                # raw files into Databricks tables
 │   ├── 02_build_features.ipynb          # the feature table the models learn from
-│   └── 03_export_modelling_data.ipynb   # exports the days the baselines need
+│   └── 03_export_modelling_data.ipynb   # exports the files the models read, and the spike labels
 ├── docs/
 │   ├── data_dictionary.md   # what every column means, and where that comes from
 │   ├── data_issues.md       # data-quality problems and how each is handled
 │   ├── evaluation.md        # how every forecast is split and scored
 │   ├── features.md          # every column of the feature table, with its basis
-│   └── images/              # report screenshots
+│   └── images/              # screenshots of the app and the report
+├── kaggle/              # the final models, trained on every series (needs more memory than a laptop)
 ├── notebooks/
-│   ├── 01_profiling.ipynb   # first look at every raw file
-│   ├── 02_eda.ipynb         # exploratory analysis: what drives sales, and the decisions for the model
-│   └── 03_baselines.ipynb   # the two baselines every model must beat
+│   ├── 01_profiling.ipynb          # first look at every raw file
+│   ├── 02_eda.ipynb                # exploratory analysis: what drives sales, and the decisions for the model
+│   ├── 03_baselines.ipynb          # the two baselines every model must beat
+│   ├── 04_ridge.ipynb              # Ridge, the linear benchmark
+│   ├── 05_lightgbm.ipynb           # LightGBM: target, training start, features, tuning
+│   ├── 06_final_models.ipynb       # the final forecaster and its test score
+│   ├── 07_model_analysis.ipynb     # where the model wins and loses, and SHAP
+│   ├── 08_spike_classifier.ipynb   # spike labels, the classifier, its threshold and SHAP
+│   └── 09_order_quantities.ipynb   # from forecast to order, and the test against the 4-week average
 ├── powerbi/
 │   ├── README.md                     # screenshots of every page
 │   └── shelfcast_sales_report.pbix   # Power BI report (open with Power BI Desktop)
-├── scripts/             # load the raw data and build the weather tables
+├── scripts/             # load the raw data; register, score, build orders and review
 ├── shelfcast_dbt/       # dbt project
 │   ├── models/staging/      # one view per raw table + sources.yml (source tests)
 │   ├── models/intermediate/ # shared logic (holidays)
@@ -206,8 +335,9 @@ shelfcast/
 │   ├── tests/               # custom tests on the raw data
 │   └── profiles.yml         # connections (PostgreSQL and Databricks), secrets read from .env
 ├── sql/                 # checks run after each load (kept for reference; they now also run as dbt tests)
-├── src/shelfcast/       # reusable Python code (metrics: WAPE, MAE, bias; windows: the 5 evaluation windows)
-├── tests/               # unit tests (uv run pytest)
+├── src/shelfcast/       # reusable Python code: metrics, evaluation windows, data loading, modelling,
+│                        # the order recipe, reasons in words, database connection
+├── tests/               # unit tests (uv run pytest tests)
 ├── pyproject.toml
 └── uv.lock
 ```
@@ -250,9 +380,25 @@ shelfcast/
       uv run --env-file ../.env dbt build --target databricks
       ```
    5. Import and run databricks/02_build_features.ipynb.
-   6. Import and run databricks/03_export_modelling_data.ipynb. Download the part- file it writes (in /Volumes/shelfcast/features/exports/baseline_windows) and save it as data/processed/baseline_windows.parquet. The baselines notebook reads it.
-7. **Unit tests:** `uv run pytest` checks the scoring functions and the evaluation windows.
-8. **Power BI report (optional, Windows).** Open `powerbi/shelfcast_sales_report.pbix` in Power BI Desktop. The saved data opens straight away. To refresh from your own database, go to Transform data, Edit parameters, set `Server` and `Database`, then Refresh and enter your PostgreSQL login. No password is stored in the file.
+   6. Import and run databricks/03_export_modelling_data.ipynb. Download the files it writes to data/processed/, with the names given in each section. The notebooks and the Kaggle runs read them.
+7. **Models.** Run notebooks/03 to 09 in order. The two final models are trained on Kaggle (kaggle/01 and kaggle/02, up to about 29 GB of memory); save their model files in data/processed/ as the notebooks say. Every run is logged to MLflow in `mlflow.db` at the repo root (not in git). To browse the runs:
+   ```bash
+   uv run mlflow ui --backend-store-uri sqlite:///mlflow.db
+   ```
+8. **The pipeline** (run from the repo root, in this order; each script prints its checks):
+   ```bash
+   uv run python scripts/register_models.py      # the two final models into the MLflow registry
+   uv run python scripts/score_models.py         # forecasts, spike probabilities and reasons into the serving schema
+   uv run python scripts/build_orders.py         # orders and days at risk
+   uv run python scripts/evaluate_forecasts.py   # the review against the real sales
+   ```
+9. **The app:**
+   ```bash
+   uv run uvicorn app.main:app --reload
+   ```
+   Open http://localhost:8000 for the pages, or http://localhost:8000/docs for the API.
+10. **Unit tests:** `uv run pytest tests` runs the 26 unit tests: scoring functions, evaluation windows, data loading, modelling helpers, the order recipe and the reasons in words.
+11. **Power BI report (optional, Windows).** Open `powerbi/shelfcast_sales_report.pbix` in Power BI Desktop. The saved data opens straight away. To refresh from your own database, go to Transform data, Edit parameters, set `Server` and `Database`, then Refresh and enter your PostgreSQL login. No password is stored in the file.
 
 ## Documentation
 
@@ -261,8 +407,8 @@ shelfcast/
 - [Exploratory analysis](notebooks/02_eda.ipynb): findings and decisions, with a summary at the top and a decisions table at the end
 - [Feature table](docs/features.md): every column, why it is there, and what was left out
 - [Evaluation](docs/evaluation.md): how every forecast is split and scored, and why the windows have these dates
-- [Baselines](notebooks/03_baselines.ipynb): the two baselines and the score to beat
-- [Databricks notebooks](databricks/): the raw load, the feature table and the export, each with a summary at the top
+- [Modelling notebooks](notebooks/): baselines, Ridge, LightGBM, the final models, error analysis, the spike classifier and the orders, each with a summary at the top
+- [Databricks notebooks](databricks/) and [Kaggle notebooks](kaggle/): the raw load, the feature table, the exports and the final training runs
 - [Business report](#business-report-power-bi): the Power BI pages, screenshots and design choices
 
 ## Author
