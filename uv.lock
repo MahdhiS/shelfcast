@@ -3759,7 +3759,9 @@ dependencies = [
     { name = "dbt-core" },
     { name = "dbt-databricks" },
     { name = "dbt-postgres" },
+    { name = "fastapi" },
     { name = "ipykernel" },
+    { name = "jinja2" },
     { name = "lightgbm" },
     { name = "matplotlib" },
     { name = "mlflow" },
@@ -3772,6 +3774,7 @@ dependencies = [
     { name = "shap" },
     { name = "sqlalchemy" },
     { name = "statsmodels" },
+    { name = "uvicorn" },
 ]
 
 [package.dev-dependencies]
@@ -3784,7 +3787,9 @@ requires-dist = [
     { name = "dbt-core", specifier = ">=1.12.7" },
     { name = "dbt-databricks", specifier = ">=1.13.1" },
     { name = "dbt-postgres", specifier = ">=1.11.0" },
+    { name = "fastapi", specifier = ">=0.165.2" },
     { name = "ipykernel", specifier = ">=7.4.0" },
+    { name = "jinja2", specifier = ">=3.1.6" },
     { name = "lightgbm", specifier = ">=4.7.0" },
     { name = "matplotlib", specifier = ">=3.11.2" },
     { name = "mlflow", specifier = ">=3.18.0" },
@@ -3797,6 +3802,7 @@ requires-dist = [
     { name = "shap", specifier = ">=0.54.1" },
     { name = "sqlalchemy", specifier = ">=2.1.9" },
     { name = "statsmodels", specifier = ">=0.15.0" },
+    { name = "uvicorn", specifier = ">=0.55.0" },
 ]
 
 [package.metadata.requires-dev]

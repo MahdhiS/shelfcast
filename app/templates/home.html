@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Shelfcast</title>
+</head>
+<body>
+<h1>Shelfcast is running</h1>
+<p>The app can read the serving tables. These are the scoring runs it found:</p>
+
+<table border="1" cellpadding="6">
+  <tr>
+    <th>Run</th>
+    <th>Model</th>
+    <th>Version</th>
+    <th>Forecast date</th>
+    <th>Scored at</th>
+  </tr>
+  {% for run in runs %}
+  <tr>
+    <td>{{ run.scoring_run_id }}</td>
+    <td>{{ run.model_name }}</td>
+    <td>{{ run.model_version }}</td>
+    <td>{{ run.forecast_date }}</td>
+    <td>{{ run.scored_at }}</td>
+  </tr>
+  {% endfor %}
+</table>
+
+<p>The API and its addresses: <a href="/docs">/docs</a></p>
+</body>
+</html>
