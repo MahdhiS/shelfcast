@@ -231,21 +231,23 @@ def orders_page(request: Request, store: int = 1, family: str = 'all'):
     stores, family_names, city = load_pickers(store, family)
     forecaster_run, orders = load_orders(store, family)
 
-    # 2. the numbers and words in the form the page shows them
-    orders['forecast_total'] = orders['forecast_total'].round(1)
-    orders['extra_stock_percent'] = (orders['extra_stock'] * 100).round(2)
+    # 2. for the receipt, from the exact numbers (before anything is rounded for the table), so its sum adds up:
+    #    the forecast the order starts from, the other method's forecast, and the order before rounding up
     from_baseline = orders['starting_from'] == 'baseline'
-    orders['based_on'] = 'Forecast model'
-    orders.loc[from_baseline, 'based_on'] = '4-week average'
-
-    # 2b. for the receipt: the forecast the order starts from, the other method's forecast, and the order before rounding up
-    orders['baseline_total'] = orders['baseline_total'].round(1)
     orders['starting_forecast'] = orders['forecast_total']
     orders.loc[from_baseline, 'starting_forecast'] = orders.loc[from_baseline, 'baseline_total']
     orders['other_forecast'] = orders['baseline_total']
     orders.loc[from_baseline, 'other_forecast'] = orders.loc[from_baseline, 'forecast_total']
-    orders['before_rounding'] = (orders['starting_forecast'] * (1 + orders['extra_stock'])).round(1)
+    orders['before_rounding'] = (orders['starting_forecast'] * (1 + orders['extra_stock'])).round(2)
+    orders['starting_forecast'] = orders['starting_forecast'].round(2)
+    orders['other_forecast'] = orders['other_forecast'].round(2)
     orders['average_sales_last_28_days'] = orders['average_sales_last_28_days'].round(1)
+
+    # 2b. the numbers and words in the form the table shows them
+    orders['forecast_total'] = orders['forecast_total'].round(1)
+    orders['extra_stock_percent'] = (orders['extra_stock'] * 100).round(2)
+    orders['based_on'] = 'Forecast model'
+    orders.loc[from_baseline, 'based_on'] = '4-week average'
 
     # 3. the numbers on the shelf tag (with a thousands separator: 212,391)
     summary = {
