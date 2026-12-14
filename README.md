@@ -217,7 +217,7 @@ Covering 9 in 10 orders costs stock, so the units left over mean little on their
 
 ## How the pipeline runs
 
-The models were trained once. The scripts below then run them the way a store chain would every week: score, build the orders, and two weeks later check them against what really sold. The data ends on 2017-08-15, so here they run once, for the forecast date 2017-08-01.
+The models were trained once. The scripts below then run them the way a store chain would every week: score, build the orders, and two weeks later check them against what really sold. The data ends on 2017-08-15, so here they run once, for the forecast date 2017-08-01. On growing data, a scheduler (such as a Databricks Job) would run them every week.
 
 ```
 scripts/register_models.py     the two final models -> MLflow model registry (version 1, alias champion)
@@ -262,14 +262,6 @@ A FastAPI app with pages for people and a JSON API for other systems. Each page 
 | `/api/accuracy` | `breakdown` (`store` or `family`) | The overall scores and one row per store or family |
 
 Each page and its API address use the same loading function, so they always show the same numbers.
-
-## Left out on purpose
-
-- **Databricks Job:** Jobs automate pipelines that repeat because new data arrives. This dataset is fixed, so a Job would only rebuild identical tables. It would be the first thing to add if the data started growing.
-- **Product clustering (K-means):** notebook 07 already splits the results by demand type and sales size, a rule-based segmentation, so clusters would add little to the forecasts or the orders.
-- **A Power BI forecast accuracy page:** the app's accuracy page shows the same scores.
-- **Accuracy by day ahead:** every input is at least 14 days old, so the error by day ahead mostly shows the weekday pattern.
-- **Spike flags inside the orders:** with 37% precision, the flags are shown to the manager instead of changing orders automatically.
 
 ## Progress
 
