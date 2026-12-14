@@ -140,6 +140,7 @@ print()
 order_rows = orders[['store_nbr', 'item_nbr', 'forecast_total', 'baseline_total', 'average_sales_last_28_days',
                      'size_group', 'has_promotion', 'starting_from', 'extra_stock', 'order_units']].copy()
 order_rows['has_promotion'] = order_rows['has_promotion'] == 1
+order_rows['order_units'] = order_rows['order_units'].astype('int64')
 order_rows.insert(0, 'scoring_run_id', forecaster_run_id)
 risk_rows = days_at_risk[['store_nbr', 'item_nbr', 'date', 'probability', 'forecast', 'minimum_spike_units']].copy()
 risk_rows.insert(0, 'forecaster_run_id', forecaster_run_id)

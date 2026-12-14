@@ -58,7 +58,7 @@ def add_orders(order_table, extra_stock_table):
                           on=['size_group', 'has_promotion'], how='left')
 
     # 3. the order: the starting forecast plus the extra stock, rounded up to whole units (never below 0)
+    #    (a group without a usable extra stock gets no order: the 4-week baseline's recipe has such groups, notebook 09)
     orders['order_units'] = np.ceil(orders['starting_forecast'] * (1 + orders['extra_stock']))
     orders['order_units'] = orders['order_units'].clip(lower=0)
-    orders['order_units'] = orders['order_units'].astype('int64')
     return orders
