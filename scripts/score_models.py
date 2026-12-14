@@ -9,21 +9,20 @@
 # On growing data, this step would run every week for the new forecast date.
 #
 # Safe to run again: an earlier run for the same model, version and forecast date is replaced, inside one transaction.
+# The orders, days at risk and accuracy built from the earlier run are deleted with it, because they are out of date:
+# after a rerun, run scripts/build_orders.py and scripts/evaluate_forecasts.py again.
 # Run from the repo root (it takes a few minutes): uv run python scripts/score_models.py
 
-import io
-import os
 from datetime import datetime
 
 import mlflow
 import pandas as pd
-import psycopg2
 import shap
-from dotenv import load_dotenv
 from mlflow import MlflowClient
 from sklearn.metrics import average_precision_score
 
 from shelfcast.data import load_modelling_sample
+from shelfcast.database import connect, copy_rows, table_exists
 from shelfcast.modelling import score_windows
 from shelfcast.windows import make_windows, scored_rows_for_window
 
@@ -53,6 +52,15 @@ COLUMNS_NEVER_EMPTY = [
 
 # how many reasons are kept for each flagged day (the biggest pushes up)
 REASONS_PER_DAY = 3
+
+# the tables the later steps build from a scoring run, and the column that points to the run
+# (scripts/build_orders.py makes orders and days_at_risk; scripts/evaluate_forecasts.py makes accuracy)
+TABLES_BUILT_FROM_A_RUN = [
+    ['orders', 'scoring_run_id'],
+    ['days_at_risk', 'classifier_run_id'],
+    ['days_at_risk', 'forecaster_run_id'],
+    ['accuracy', 'forecaster_run_id'],
+]
 
 
 def check_inputs(rows, model_columns):
@@ -84,7 +92,9 @@ def check_score(name, found, kaggle, decimals):
 
 
 def replace_earlier_run(cursor, model_name, model_version, forecast_date):
-    # Deletes an earlier run for the same model, version and forecast date (its rows in every table).
+    # Deletes an earlier run for the same model, version and forecast date: its rows in every table,
+    # including the rows the later steps built from it. Every row that points to the run must go before the run itself,
+    # or PostgreSQL refuses the delete (the foreign keys protect against rows pointing to a run that no longer exists).
     cursor.execute(
         'select scoring_run_id from serving.scoring_runs '
         'where model_name = %s and model_version = %s and forecast_date = %s',
@@ -93,12 +103,20 @@ def replace_earlier_run(cursor, model_name, model_version, forecast_date):
 
     for earlier_run in earlier_runs:
         earlier_run_id = earlier_run[0]
+
+        # 1. the rows the later steps built from this run (a table that was never made has nothing to delete)
+        for table, run_column in TABLES_BUILT_FROM_A_RUN:
+            if table_exists(cursor, table):
+                cursor.execute('delete from serving.' + table + ' where ' + run_column + ' = %s', (earlier_run_id,))
+
+        # 2. the run's own rows, then the run
         for table in ['forecasts', 'spike_risk', 'spike_reasons']:
             cursor.execute('delete from serving.' + table + ' where scoring_run_id = %s', (earlier_run_id,))
         cursor.execute('delete from serving.scoring_runs where scoring_run_id = %s', (earlier_run_id,))
 
     if len(earlier_runs) > 0:
-        print(model_name, ': replaced the earlier run for', forecast_date)
+        print(model_name, ': replaced the earlier run for', forecast_date,
+              '(any orders, days at risk and accuracy built from it were deleted too: run build_orders.py and evaluate_forecasts.py again)')
     else:
         print(model_name, ': first run for', forecast_date)
 
@@ -110,15 +128,6 @@ def add_run(cursor, model_name, model_version, forecast_date, scored_at, thresho
         'values (%s, %s, %s, %s, %s) returning scoring_run_id',
         (model_name, model_version, forecast_date, scored_at, threshold))
     return cursor.fetchone()[0]
-
-
-def copy_rows(cursor, rows, table):
-    # Writes a DataFrame into a table with COPY (as scripts/load_train.py does), through a CSV file kept in memory.
-    csv_in_memory = io.StringIO()
-    rows.to_csv(csv_in_memory, index=False, header=False)
-    csv_in_memory.seek(0)
-    column_list = ', '.join(rows.columns)
-    cursor.copy_expert('COPY serving.' + table + ' (' + column_list + ') FROM STDIN WITH (FORMAT csv)', csv_in_memory)
 
 
 # Stage 1: the forecaster
@@ -295,15 +304,8 @@ create table if not exists serving.spike_reasons (
 );
 '''
 
-# 3. connect (the same settings as scripts/load_train.py)
-load_dotenv()
-connection = psycopg2.connect(
-    user=os.getenv('DB_USER'),
-    password=os.getenv('DB_PASSWORD'),
-    host=os.getenv('DB_HOST'),
-    port=os.getenv('DB_PORT'),
-    dbname=os.getenv('DB_NAME'),
-)
+# 3. connect (src/shelfcast/database.py)
+connection = connect()
 scored_at = datetime.now()
 
 # 4. one transaction: everything below is saved together at the end, or nothing is saved if any step fails

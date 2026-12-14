@@ -7,17 +7,12 @@
 # Safe to run again: earlier rows from the same scoring runs are replaced, inside one transaction.
 # Run from the repo root, after scripts/score_models.py: uv run python scripts/build_orders.py
 
-import io
-import os
-from urllib.parse import quote_plus
-
 import numpy as np
 import pandas as pd
-import psycopg2
-from dotenv import load_dotenv
-from sqlalchemy import create_engine, text
+from sqlalchemy import text
 
 from shelfcast.data import load_modelling_sample
+from shelfcast.database import connect, copy_rows, get_engine, latest_run
 from shelfcast.orders import add_four_week_baseline, add_orders, size_groups
 from shelfcast.windows import make_windows, scored_rows_for_window
 
@@ -29,35 +24,8 @@ SPIKE_TIMES_NORMAL = 3
 SPIKE_MINIMUM_UNITS = 10
 
 
-def latest_run(engine, model_name, forecast_date):
-    # The newest scoring run of a model for the forecast date (written by scripts/score_models.py).
-    query = text('select max(scoring_run_id) as scoring_run_id from serving.scoring_runs '
-                 'where model_name = :model_name and forecast_date = :forecast_date')
-    result = pd.read_sql(query, engine, params={'model_name': model_name, 'forecast_date': forecast_date})
-    run_id = result['scoring_run_id'][0]
-    if pd.isna(run_id):
-        raise ValueError('no scoring run of ' + model_name + ' for ' + str(forecast_date) + ': run score_models.py first')
-    return int(run_id)
-
-
-def copy_rows(cursor, rows, table):
-    # Writes a DataFrame into a table with COPY, through a CSV file kept in memory (as scripts/score_models.py).
-    csv_in_memory = io.StringIO()
-    rows.to_csv(csv_in_memory, index=False, header=False)
-    csv_in_memory.seek(0)
-    column_list = ', '.join(rows.columns)
-    cursor.copy_expert('COPY serving.' + table + ' (' + column_list + ') FROM STDIN WITH (FORMAT csv)', csv_in_memory)
-
-
-# 1. connect: SQLAlchemy to read (as scripts/load_raw.py), psycopg2 to write (as scripts/load_train.py)
-load_dotenv()
-user = os.getenv('DB_USER')
-password = os.getenv('DB_PASSWORD')
-host = os.getenv('DB_HOST')
-port = os.getenv('DB_PORT')
-db_name = os.getenv('DB_NAME')
-safe_password = quote_plus(password)
-engine = create_engine(f'postgresql+psycopg2://{user}:{safe_password}@{host}:{port}/{db_name}')
+# 1. connect for reading (src/shelfcast/database.py); the connection for writing is opened in step 15
+engine = get_engine()
 
 # 2. the test window: forecast date 2017-08-01 (src/shelfcast/windows.py)
 windows = make_windows()
@@ -177,7 +145,7 @@ create table if not exists serving.days_at_risk (
 '''
 
 # 15. one transaction: replace the earlier rows from the same runs, then write the new ones
-connection = psycopg2.connect(user=user, password=password, host=host, port=port, dbname=db_name)
+connection = connect()
 with connection:
     with connection.cursor() as cursor:
         cursor.execute(create_tables)
