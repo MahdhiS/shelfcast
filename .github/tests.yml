@@ -1,0 +1,37 @@
+# Runs the tests on a fresh Linux computer every time code is pushed to GitHub.
+# A green tick next to a commit means all the tests passed there; a red cross means one failed.
+
+name: Tests
+
+# when: on every push, to any branch
+on: push
+
+jobs:
+  tests:
+    # where: a fresh Linux computer that GitHub lends us for this run
+    runs-on: ubuntu-latest
+
+    # the app needs database settings to start, but CI has no database and no .env file.
+    # These are fake values: the tests never connect to a database.
+    env:
+      DB_USER: ci
+      DB_PASSWORD: ci
+      DB_HOST: localhost
+      DB_PORT: 5432
+      DB_NAME: shelfcast
+
+    # what: the steps, in order
+    steps:
+      # 1. get the code from this repo
+      - uses: actions/checkout@v7
+
+      # 2. install uv, the same version as on the laptop
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.12.0"
+
+      # 3. install the exact packages from uv.lock; stop if uv.lock is out of date
+      - run: uv sync --locked
+
+      # 4. run the tests (pytest looks only in tests/, set in pyproject.toml)
+      - run: uv run pytest

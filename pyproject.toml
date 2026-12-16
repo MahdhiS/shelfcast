@@ -26,6 +26,7 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    "httpx2>=2.18.1",
     "pytest>=9.2.0",
 ]
 pipeline = [
@@ -45,3 +46,7 @@ pipeline = [
 
 [tool.uv]
 default-groups = ["dev", "pipeline"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
