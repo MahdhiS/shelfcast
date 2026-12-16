@@ -3756,24 +3756,12 @@ name = "shelfcast"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
-    { name = "dbt-core" },
-    { name = "dbt-databricks" },
-    { name = "dbt-postgres" },
     { name = "fastapi" },
-    { name = "ipykernel" },
     { name = "jinja2" },
-    { name = "lightgbm" },
-    { name = "matplotlib" },
-    { name = "mlflow" },
-    { name = "optuna" },
     { name = "pandas" },
     { name = "psycopg2-binary" },
     { name = "python-dotenv" },
-    { name = "scikit-learn" },
-    { name = "seaborn" },
-    { name = "shap" },
     { name = "sqlalchemy" },
-    { name = "statsmodels" },
     { name = "uvicorn" },
 ]
 
@@ -3781,32 +3769,48 @@ dependencies = [
 dev = [
     { name = "pytest" },
 ]
+pipeline = [
+    { name = "dbt-core" },
+    { name = "dbt-databricks" },
+    { name = "dbt-postgres" },
+    { name = "ipykernel" },
+    { name = "lightgbm" },
+    { name = "matplotlib" },
+    { name = "mlflow" },
+    { name = "optuna" },
+    { name = "scikit-learn" },
+    { name = "seaborn" },
+    { name = "shap" },
+    { name = "statsmodels" },
+]
 
 [package.metadata]
 requires-dist = [
-    { name = "dbt-core", specifier = ">=1.12.7" },
-    { name = "dbt-databricks", specifier = ">=1.13.1" },
-    { name = "dbt-postgres", specifier = ">=1.11.0" },
     { name = "fastapi", specifier = ">=0.165.2" },
-    { name = "ipykernel", specifier = ">=7.4.0" },
     { name = "jinja2", specifier = ">=3.1.6" },
-    { name = "lightgbm", specifier = ">=4.7.0" },
-    { name = "matplotlib", specifier = ">=3.11.2" },
-    { name = "mlflow", specifier = ">=3.18.0" },
-    { name = "optuna", specifier = ">=5.1.0" },
     { name = "pandas", specifier = ">=3.1.1" },
     { name = "psycopg2-binary", specifier = ">=2.9.13" },
     { name = "python-dotenv", specifier = ">=1.2.4" },
-    { name = "scikit-learn", specifier = ">=1.9.1" },
-    { name = "seaborn", specifier = ">=0.13.2" },
-    { name = "shap", specifier = ">=0.54.1" },
     { name = "sqlalchemy", specifier = ">=2.1.9" },
-    { name = "statsmodels", specifier = ">=0.15.0" },
     { name = "uvicorn", specifier = ">=0.55.0" },
 ]
 
 [package.metadata.requires-dev]
 dev = [{ name = "pytest", specifier = ">=9.2.0" }]
+pipeline = [
+    { name = "dbt-core", specifier = ">=1.12.7" },
+    { name = "dbt-databricks", specifier = ">=1.13.1" },
+    { name = "dbt-postgres", specifier = ">=1.11.0" },
+    { name = "ipykernel", specifier = ">=7.4.0" },
+    { name = "lightgbm", specifier = ">=4.7.0" },
+    { name = "matplotlib", specifier = ">=3.11.2" },
+    { name = "mlflow", specifier = ">=3.18.0" },
+    { name = "optuna", specifier = ">=5.1.0" },
+    { name = "scikit-learn", specifier = ">=1.9.1" },
+    { name = "seaborn", specifier = ">=0.13.2" },
+    { name = "shap", specifier = ">=0.54.1" },
+    { name = "statsmodels", specifier = ">=0.15.0" },
+]
 
 [[package]]
 name = "six"

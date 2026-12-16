@@ -1,0 +1,13 @@
+# Files Docker must never see, even if a COPY line asks for them.
+
+# the database login and other secrets
+.env
+
+# big folders the app does not need: your laptop's Python environment, the data and the MLflow files
+.venv
+data/
+mlflow.db
+mlruns/
+
+# git history
+.git
