@@ -1,5 +1,7 @@
 # Shelfcast
 
+[![Tests](https://github.com/MahdhiS/shelfcast/actions/workflows/tests.yml/badge.svg)](https://github.com/MahdhiS/shelfcast/actions/workflows/tests.yml)
+
 **Shelfcast forecasts the next two weeks of sales for every item in 54 supermarkets, turns each forecast into an order, and warns about days when an item could suddenly sell far more than usual.** Built on 125 million rows of real sales from Corporación Favorita, a grocery chain in Ecuador.
 
 ![The Shelfcast app: start page](docs/images/app_start_page.png)
@@ -10,7 +12,7 @@
 - **Forecast:** an error of **54.41%** per item, per store, per day, against 62.15% for the 4-week average. Over the 14 days a store orders for, the error is **27.21%** against 31.61%.
 - **Spike warnings:** **37%** of the days the classifier flags are real sales spikes, against 8% for a simple promotion rule and 1.6% for a random guess.
 
-> **Status:** the pipeline and the app are finished and tested on PostgreSQL. Next: Docker, CI on GitHub Actions and a live demo.
+> **Status:** finished. The pipeline, the app, its Docker image and the CI tests are done.
 
 **Data engineering highlights**
 
@@ -44,7 +46,8 @@ Each question starts with a hypothesis and ends with a decision for the forecast
 - **Model registry:** both final models are versioned in the MLflow model registry, and each version links back to the run, settings and test score that made it.
 - **Batch scoring:** a script loads the registered models and writes 2,437,820 forecasts, 13,490 flagged days and 40,470 reasons to a PostgreSQL serving schema. It reproduces the test scores from Kaggle exactly.
 - **Independent review:** a review step reads the real sales from the warehouse, not from the files the models used, and all 11 of its checks match the notebook results.
-- **FastAPI app:** pages for people and a JSON API for other systems, with every number traceable to a model version. 26 unit tests.
+- **FastAPI app:** pages for people and a JSON API for other systems, with every number traceable to a model version.
+- **Docker and CI:** the app ships as a small Docker image with only the 7 packages it needs, and GitHub Actions runs the 29 tests on a clean computer on every push.
 
 **Business report highlights** ([details](#business-report-power-bi))
 
@@ -97,8 +100,8 @@ flowchart TD
 | Tracking and registry | MLflow |
 | Serving | PostgreSQL serving schema, FastAPI, Jinja2, Chart.js |
 | Reporting | Power BI Desktop (Import mode, DAX, row-level security) |
-| Testing | pytest (unit tests), dbt data tests, checks inside every script |
-| Production (next) | Docker, GitHub Actions, a hosted demo |
+| Testing | pytest (unit tests and app smoke tests), dbt data tests, checks inside every script |
+| Packaging and CI | Docker (the app image), GitHub Actions (the tests on every push) |
 
 ## Warehouse
 
@@ -284,12 +287,13 @@ Each page and its API address use the same loading function, so they always show
 - [x] Power BI report for managers: sales overview, stores and store detail, with row-level security
 - [x] MLflow model registry, batch scoring, orders and review into a PostgreSQL serving schema
 - [x] FastAPI app: orders, days at risk, forecast accuracy and a JSON API
-- [ ] Docker, CI on GitHub Actions, live demo
+- [x] Docker image for the app, and CI on GitHub Actions that runs the tests on every push
 
 ## Repo layout
 
 ```
 shelfcast/
+├── .github/workflows/   # tests.yml: CI, runs the tests on every push
 ├── app/                 # the FastAPI app
 │   ├── main.py              # routes: the pages and the JSON API
 │   ├── templates/           # the HTML pages (Jinja2)
@@ -329,7 +333,8 @@ shelfcast/
 ├── sql/                 # checks run after each load (kept for reference; they now also run as dbt tests)
 ├── src/shelfcast/       # reusable Python code: metrics, evaluation windows, data loading, modelling,
 │                        # the order recipe, reasons in words, database connection
-├── tests/               # unit tests (uv run pytest tests)
+├── tests/               # unit tests and app smoke tests (uv run pytest)
+├── Dockerfile           # the image for the app (.dockerignore keeps secrets and data out)
 ├── pyproject.toml
 └── uv.lock
 ```
@@ -389,7 +394,13 @@ shelfcast/
    uv run uvicorn app.main:app --reload
    ```
    Open http://localhost:8000 for the pages, or http://localhost:8000/docs for the API.
-10. **Unit tests:** `uv run pytest tests` runs the 26 unit tests: scoring functions, evaluation windows, data loading, modelling helpers, the order recipe and the reasons in words.
+
+   Or with Docker (Docker Desktop). The image holds only the app; it reads the serving tables from your PostgreSQL:
+   ```bash
+   docker build -t shelfcast-app .
+   docker run --rm --env-file .env -e DB_HOST=host.docker.internal -p 8000:8000 shelfcast-app
+   ```
+10. **Tests:** `uv run pytest` runs the 29 tests: 26 unit tests (scoring functions, evaluation windows, data loading, modelling helpers, the order recipe and the reasons in words) and 3 smoke tests that check the app starts and answers. GitHub Actions runs the same tests on every push (.github/workflows/tests.yml).
 11. **Power BI report (optional, Windows).** Open `powerbi/shelfcast_sales_report.pbix` in Power BI Desktop. The saved data opens straight away. To refresh from your own database, go to Transform data, Edit parameters, set `Server` and `Database`, then Refresh and enter your PostgreSQL login. No password is stored in the file.
 
 ## Documentation

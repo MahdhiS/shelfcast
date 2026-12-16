@@ -1,7 +1,7 @@
 [project]
 name = "shelfcast"
 version = "0.1.0"
-description = "Add your description here"
+description = "Two-week grocery sales forecasts, order quantities and spike warnings for 54 Favorita supermarkets"
 readme = "README.md"
 authors = [
     { name = "MahdhiS", email = "mahdhi.dev@gmail.com" }
